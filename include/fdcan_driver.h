@@ -13,6 +13,7 @@ void fdcan_init(); //1957 initialize fdcan
 
 void fdcan_receive(Fdcan_frame_t *recieve_frame); //use pointer to not copy entire struct :1958
 void fdcan_transmit(Fdcan_frame_t *transmit_frame); //const so that we do not edit what should be sent
+//- DLC should = actual data filled in buffer every time
 
 
 
