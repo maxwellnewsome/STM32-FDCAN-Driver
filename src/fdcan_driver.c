@@ -22,5 +22,20 @@ void fdcan_init(){
     FDCAN1->CCCR &= ~FDCAN_CCCR_INIT; //variable before set 1 bit, so ~ makes that bit =0, all other bits = 1, & makes ccr init bit = 0
 }
 
+bool fdcan_bus_off_error(){
+    return FDCAN1->PSR & FDCAN_PSR_BO;
+}
+
+bool fdcan_timeout_error(){
+    uint32_t start_time = get_tick();
+
+    while(FDCAN1->CCCR & FDCAN_CCCR_INIT == 0){
+        if(get_tick() - start_time >= FDCAN_INIT_TIMEOUT_MS)
+            return true;
+        
+            return false;
+    }
+}
+
 
 //error management section
