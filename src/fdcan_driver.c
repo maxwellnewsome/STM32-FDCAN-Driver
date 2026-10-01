@@ -3,7 +3,7 @@
 
 
 
-void fdcan_init(){
+void FDCAN_Init(){
     FDCAN1->CCCR |= FDCAN_CCCR_INIT; //or will set bit (0 or 1 = 1)
 
     FDCAN1->CCCR &= ~FDCAN_CCCR_ASM; //clear restricted mode bit (extra caution)
@@ -22,11 +22,11 @@ void fdcan_init(){
     FDCAN1->CCCR &= ~FDCAN_CCCR_INIT; //variable before set 1 bit, so ~ makes that bit =0, all other bits = 1, & makes ccr init bit = 0
 }
 
-bool fdcan_bus_off_error(){
+bool FDCAN_BusOffError(){
     return FDCAN1->PSR & FDCAN_PSR_BO;
 }
 
-bool fdcan_timeout_error(){
+bool FDCAN_TimeoutError(){
     uint32_t start_time = get_tick();
 
     while(FDCAN1->CCCR & FDCAN_CCCR_INIT == 0){
@@ -34,6 +34,15 @@ bool fdcan_timeout_error(){
             return true;
         
             return false;
+    }
+}
+
+char* FDCAN_GetLastErrorCode(){
+    switch(FDCAN1->PSR & FDCAN_PSR_LEC) {
+        case1: 0x001 : return "No error";
+        case2: 0x010 : return "Stuff error"
+        case3:
+        case4:
     }
 }
 
