@@ -11,22 +11,6 @@
 #define FDCAN_INIT_TIMEOUT_MS 10000 //same as ST
 
 /* ========================================================================= */
-/* Structs                                                                   */
-/* ========================================================================= */
-
-typedef struct {
-    uint32_t id; //ext id = 29 bit
-    uint8_t len; //len = max 64 dec, 8 bits = 256 dec
-    uint8_t data[64]; //one slot in array =  1 byte = 8 bits
-} Fdcan_frame_t;
-
-typedef struct {
-    bool error_passive;
-    bool bus_off;
-    uint8_t last_error_code;
-} Fdcan_Diagnostics_t;
-
-/* ========================================================================= */
 /* Enums                                                                     */
 /* ========================================================================= */
 
@@ -34,7 +18,45 @@ typedef enum {
     FDCAN_BUS_OFF = -2,
     FDCAN_TIMEOUT = -1,
     FDCAN_OK = 0
-}Fdcan_status_t;
+}Fdcan_Status_t;
+
+typedef enum {
+    FDCAN_MODE_NORMAL = 0, //normal can operation
+    FDCAN_MODE_RESTRICTED, //can only listen and send ack bits
+    FDCAN_MODE_BUS_MONITORING, //can only listen
+    FDCAN_MODE_EXTERNAL_LOOPBACK,
+    FDCAN_MODE_INTERNAL_LOOPBACK
+} Fdcan_Operation_Mode_t;
+
+typedef enum {
+    FDCAN_FIFO_MODE_BLOCKING = 0,
+    FDCAN_FIFO_MODE_OVERWRITE
+}Fdcan_Rx_Fifo_Mode_t;
+
+/* ========================================================================= */
+/* Structs                                                                   */
+/* ========================================================================= */
+
+/*user must configure struct before initialization*/
+typedef struct {
+    Fdcan_Operation_Mode_t fdcan_mode; //defualt normal
+    Fdcan_Rx_Fifo_Mode_t fdcan_rx_fifo_mode; //default blocking
+    bool fdcan_Bit_Rate_Switching_Enabled; //default disabled
+    uint32_t fdcan_arbitration_phase_kbps;
+    uint32_t fdcan_data_phase_kbps; //fill only if BRS enabled
+} Fdcan_Config_t;
+
+typedef struct {
+    uint32_t id; //ext id = 29 bit
+    uint8_t len; //len = max 64 dec, 8 bits = 256 dec
+    uint8_t data[64]; //one slot in array =  1 byte = 8 bits
+} Fdcan_Frame_t;
+
+typedef struct {
+    bool error_passive;
+    bool bus_off;
+    uint8_t last_error_code;
+} Fdcan_Diagnostics_t;
 
 /* ========================================================================= */
 /* Function Headers                                                           */
@@ -50,8 +72,8 @@ void FDCAN_Init(); //1957 initialize fdcan
 /* Bus Communication                                                            */
 /* ========================================================================= */
 
-void FDCAN_Receive(Fdcan_frame_t *recieve_frame); //use pointer to not copy entire struct :1958
-void FDCAN_Transmit(Fdcan_frame_t *transmit_frame); //const so that we do not edit what should be sent
+void FDCAN_Receive(Fdcan_Frame_t *recieve_frame); //use pointer to not copy entire struct :1958
+void FDCAN_Transmit(Fdcan_Frame_t *transmit_frame); //const so that we do not edit what should be sent
 //- DLC should = actual data filled in buffer every time
 
 /* ========================================================================= */

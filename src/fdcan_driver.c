@@ -6,6 +6,7 @@
 void FDCAN_Init(){
     FDCAN1->CCCR |= FDCAN_CCCR_INIT; //or will set bit (0 or 1 = 1)
 
+    FDCAN1->CCCR |= FDCAN_CCCR_FDOE; //set to CAN FD operating mode
     FDCAN1->CCCR &= ~FDCAN_CCCR_ASM; //clear restricted mode bit (extra caution)
     FDCAN1->CCCR &= ~FDCAN_CCCR_MON; //clear bus monitoring mode
     FDCAN1->CCCR &= ~FDCAN_CCCR_DAR; //make sure Disable Automatic Retransmission is off
