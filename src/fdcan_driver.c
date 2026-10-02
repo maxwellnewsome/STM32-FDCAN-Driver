@@ -22,8 +22,20 @@ void FDCAN_Init(){
     FDCAN1->CCCR &= ~FDCAN_CCCR_INIT; //variable before set 1 bit, so ~ makes that bit =0, all other bits = 1, & makes ccr init bit = 0
 }
 
+uint8_t FDCAN_GetRxErrorCount(){
+    return FDCAN1->ECR & FDCAN_ECR_REC;
+}
+
+uint8_t FDCAN_GetTxErrorCount(){
+    return FDCAN1->ECR & FDCAN_ECR_TEC;
+}
+
 bool FDCAN_BusOffError(){
     return FDCAN1->PSR & FDCAN_PSR_BO;
+}
+
+bool FDCAN_ErrorPassive(){
+    return FDCAN1->PSR & FDCAN_PSR_EP;
 }
 
 bool FDCAN_TimeoutError(){
@@ -37,13 +49,31 @@ bool FDCAN_TimeoutError(){
     }
 }
 
-char* FDCAN_GetLastErrorCode(){
-    switch(FDCAN1->PSR & FDCAN_PSR_LEC) {
-        case1: 0x001 : return "No error";
-        case2: 0x010 : return "Stuff error"
-        case3:
-        case4:
+char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
+    switch(error_code) {
+        case 0b001 : return "No error";
+        case 0b010 : return "Stuff error";
+        case 0b011 : return "Ack error";
+        case 0b100 : return "Bit1 error";
+        case 0b101 : return "Bit0 error";
+        case 0b110 : return "CRC error";
+        case 0b111 : return "No change";
+        default : "Error code did not match any FDCAN_PSR[2:0] register values";
     }
+}
+
+uint8_t FDCAN_GetLastErrorCode(){
+    return FDCAN1->PSR & FDCAN_PSR_LEC;
+}
+
+Fdcan_Diagnostics_t FDCAN_Diagnostics(){
+    Fdcan_Diagnostics_t fdcan_diagnostics  = {
+        FDCAN_ErrorPassive(),
+        FDCAN_BusOffError(),
+        FDCAN_GetLastErrorCode()
+    };
+
+    return fdcan_diagnostics;
 }
 
 
