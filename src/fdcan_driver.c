@@ -3,16 +3,42 @@
 
 
 
-void FDCAN_Init(){
-    FDCAN1->CCCR |= FDCAN_CCCR_INIT; //or will set bit (0 or 1 = 1)
+void FDCAN_Init(Fdcan_Config_t config){
+    FDCAN1->CCCR |= FDCAN_CCCR_INIT; 
 
     FDCAN1->CCCR |= FDCAN_CCCR_FDOE; //set to CAN FD operating mode
-    FDCAN1->CCCR &= ~FDCAN_CCCR_ASM; //clear restricted mode bit (extra caution)
-    FDCAN1->CCCR &= ~FDCAN_CCCR_MON; //clear bus monitoring mode
+
+    if(config.fdcan_mode == FDCAN_MODE_RESTRICTED){
+        FDCAN1->CCCR |= FDCAN_CCCR_ASM; //clear restricted mode bit (extra caution)
+    }
+    else {
+        FDCAN1->CCCR &= ~FDCAN_CCCR_ASM;
+    }
+
+    if(config.fdcan_mode == FDCAN_MODE_BUS_MONITORING){
+        FDCAN1->CCCR |= FDCAN_CCCR_MON; //clear bus monitoring mode
+    }
+    else {
+        FDCAN1->CCCR &= ~FDCAN_CCCR_MON;
+    }
+
+    if(config.fdcan_mode == FDCAN_MODE_EXTERNAL_LOOPBACK || FDCAN_MODE_INTERNAL_LOOPBACK){
+        if(config.fdcan_mode != FDCAN_MODE_EXTERNAL_LOOPBACK){
+            FDCAN1->CCCR |= FDCAN_CCCR_MON;
+        }
+        FDCAN1->TEST |= FDCAN_TEST_LBCK; //clear loop-back mode bit
+    }
+    else {
+        FDCAN1->TEST &= ~FDCAN_TEST_LBCK;
+    }
+
+    if(config.fdcan_mode == FDCAN_MODE_INTERNAL_LOOPBACK){
+        FDCAN1->CCCR |= FDCAN_CCCR_MON;
+        FDCAN1->TEST |= FDCAN_TEST_LBCK;
+    }
+
     FDCAN1->CCCR &= ~FDCAN_CCCR_DAR; //make sure Disable Automatic Retransmission is off
     FDCAN1->CCCR &= ~FDCAN_CCCR_CSR; //clear power down mode bit 
-    FDCAN1->CCCR &= ~FDCAN_CCCR_TEST; //clear test mode bit
-    FDCAN1->TEST &= ~FDCAN_TEST_LBCK; //clear loop-back mode bit
     FDCAN1->CCCR |= FDCAN_CCCR_CCE; //set configuration change enable bit so that I can write to timestamp gen bit
     FDCAN1->TSCC &= ~FDCAN_TSCC_TSS; //clear timestamp generation bit (for now)
     FDCAN1->TOCC &= ~FDCAN_TOCC_ETOC; //clear ETOC (time counter enable bit)
@@ -59,7 +85,7 @@ char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
         case 0b101 : return "Bit0 error";
         case 0b110 : return "CRC error";
         case 0b111 : return "No change";
-        default : "Error code did not match any FDCAN_PSR[2:0] register values";
+        default : "Error code did not match any LEC errors";
     }
 }
 

@@ -69,7 +69,7 @@ typedef struct {
 void FDCAN_Init(); //1957 initialize fdcan
 
 /* ========================================================================= */
-/* Bus Communication                                                            */
+/* Bus Communication                                                         */
 /* ========================================================================= */
 
 void FDCAN_Receive(Fdcan_Frame_t *recieve_frame); //use pointer to not copy entire struct :1958
