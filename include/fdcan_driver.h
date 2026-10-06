@@ -66,14 +66,25 @@ typedef struct {
 /* Initialization                                                            */
 /* ========================================================================= */
 
-void FDCAN_Init(); //1957 initialize fdcan
+void FDCAN_Init();
+void FDCAN_NominalBitTime();
+void FDCAN_DataBitTime();
 
 /* ========================================================================= */
 /* Bus Communication                                                         */
 /* ========================================================================= */
 
-void FDCAN_Receive(Fdcan_Frame_t *recieve_frame); //use pointer to not copy entire struct :1958
-void FDCAN_Transmit(Fdcan_Frame_t *transmit_frame); //const so that we do not edit what should be sent
+/*
+    After reading a message, I must write the index value of the get pointer to the rx fifo acknowledgement register.
+    If I have read all 3 messages in a row, I will then write a 2, and the hardware will understand to clear the messages
+    from index 0 to 2.
+*/
+void FDCAN_ReadRxMessage(Fdcan_Frame_t *recieve_frame){
+
+
+
+} //use pointer to not copy entire struct :1958
+void FDCAN_SendTxMessage(Fdcan_Frame_t *transmit_frame); //const so that we do not edit what should be sent
 //- DLC should = actual data filled in buffer every time
 
 /* ========================================================================= */
@@ -89,14 +100,6 @@ uint8_t FDCAN_GetLastErrorCode(); //returns error code from LEC
 char* FDCAN_GetLastErrorCodeString(uint8_t error_code); //returns name of error given error code
 
 Fdcan_Diagnostics_t FDCAN_Diagnostics(); //returns a struct with all diagnostic information bundled
-
-
-
-
-
-
-
-
 
 
 
