@@ -3,12 +3,23 @@
 
 #include "stdint.h"
 #include "stdbool.h"
+#include <stddef.h>
 
 /* ========================================================================= */
 /* Definitions                                                               */
 /* ========================================================================= */
 
 #define FDCAN_INIT_TIMEOUT_MS 10000 //same as ST
+#define FDCAN_TIME_CONFIG_DEFAULT() {   \
+    .nominal_sjw = 3,                   \
+    .nominal_prescaler = 9,             \
+    .nominal_tseg1 = 11,                \
+    .nominal_tseg2 = 2,                 \     
+    .data_sjw = 2,                      \              
+    .data_prescaler = 3,                \
+    .data_tseg1 = 6,                    \
+    .data_tseg2 = 1,                    \
+}
 
 /* ========================================================================= */
 /* Enums                                                                     */
@@ -41,10 +52,20 @@ typedef enum {
 typedef struct {
     Fdcan_Operation_Mode_t fdcan_mode; //defualt normal
     Fdcan_Rx_Fifo_Mode_t fdcan_rx_fifo_mode; //default blocking
-    bool fdcan_Bit_Rate_Switching_Enabled; //default disabled
-    uint32_t fdcan_arbitration_phase_kbps;
-    uint32_t fdcan_data_phase_kbps; //fill only if BRS enabled
+    Fdcan_Time_Config_t fdcan_time_config;
 } Fdcan_Config_t;
+
+typedef struct {
+    uint32_t nominal_sjw;
+    uint32_t nominal_prescaler;
+    uint32_t nominal_tseg1;
+    uint32_t nominal_tseg2;
+    uint32_t data_sjw;
+    uint32_t data_prescaler;
+    uint32_t data_tseg1;
+    uint32_t data_tseg2;
+
+} Fdcan_Time_Config_t;
 
 typedef struct {
     uint32_t id; //ext id = 29 bit
@@ -59,7 +80,13 @@ typedef struct {
 } Fdcan_Diagnostics_t;
 
 /* ========================================================================= */
-/* Function Headers                                                           */
+/* Variables                                                          */
+/* ========================================================================= */
+
+bool initialized = false;
+
+/* ========================================================================= */
+/* Function Headers                                                          */
 /* ========================================================================= */
 
 /* ========================================================================= */
@@ -67,8 +94,7 @@ typedef struct {
 /* ========================================================================= */
 
 void FDCAN_Init();
-void FDCAN_NominalBitTime();
-void FDCAN_DataBitTime();
+Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config);
 
 /* ========================================================================= */
 /* Bus Communication                                                         */
@@ -106,4 +132,4 @@ Fdcan_Diagnostics_t FDCAN_Diagnostics(); //returns a struct with all diagnostic 
 
 
 
-#endif
+#endif;

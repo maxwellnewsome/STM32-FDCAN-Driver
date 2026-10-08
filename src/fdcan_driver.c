@@ -5,8 +5,9 @@
 
 void FDCAN_Init(Fdcan_Config_t config){
     FDCAN1->CCCR |= FDCAN_CCCR_INIT; 
-
     FDCAN1->CCCR |= FDCAN_CCCR_FDOE; //set to CAN FD operating mode
+
+    FDCAN_Time_Init(config.fdcan_time_config);
 
     if(config.fdcan_mode == FDCAN_MODE_RESTRICTED){
         FDCAN1->CCCR |= FDCAN_CCCR_ASM; //clear restricted mode bit (extra caution)
@@ -46,8 +47,65 @@ void FDCAN_Init(Fdcan_Config_t config){
     
     //other init stuff
 
-
     FDCAN1->CCCR &= ~FDCAN_CCCR_INIT; //variable before set 1 bit, so ~ makes that bit =0, all other bits = 1, & makes ccr init bit = 0
+    initialized = true;
+}
+
+Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
+
+    FDCAN1->CCCR |= FDCAN_CCCR_INIT;
+    FDCAN1->CCCR |= FDCAN_CCCR_CCE;
+
+    if(time_config == NULL){
+        *time_config = (Fdcan_Time_Config_t)FDCAN_TIME_CONFIG_DEFAULT();
+    }
+
+    if(time_config->nominal_sjw > time_config->nominal_tseg2){
+        time_config->nominal_sjw = time_config->nominal_tseg2;
+    }
+
+    if(time_config->nominal_sjw > 127) {
+        time_config->nominal_sjw = 127;
+    }
+
+    if(time_config->data_sjw > time_config->data_tseg2){
+        time_config->data_sjw = time_config->data_tseg2;
+    }
+
+    if(time_config->data_sjw > 15) {
+        time_config->data_sjw = 15;
+    }
+
+    FDCAN1->NBTP &= ~FDCAN_NBTP_NSJW;
+    FDCAN1->NBTP |= ((time_config->nominal_sjw) & 0x3FU) << 25;
+
+    FDCAN1->NBTP &= ~FDCAN_NBTP_NBRP; 
+    FDCAN1->NBTP |= ((time_config->nominal_prescaler - 1U) & 0x1FFU) << 16;
+
+    FDCAN1->NBTP &= ~FDCAN_NBTP_NTSEG1;
+    FDCAN1->NBTP |= ((time_config->nominal_tseg1 - 1U) & 0xFFU) << 8;
+
+    FDCAN1->NBTP &= ~FDCAN_NBTP_NTSEG2;
+    FDCAN1->NBTP |= ((time_config->nominal_tseg2 - 1U) & 0x3F);
+
+    FDCAN1->DBTP &= ~FDCAN_DBTP_DSJW;
+    FDCAN1->DBTP |= ((time_config->data_sjw) & 0xFU);
+
+    FDCAN1->DBTP &= ~FDCAN_DBTP_DBRP; 
+    FDCAN1->DBTP |= ((time_config->data_prescaler - 1U) & 0x1FU) << 16;
+
+    FDCAN1->DBTP &= ~FDCAN_DBTP_DTSEG1;
+    FDCAN1->DBTP |= ((time_config->data_tseg1 - 1U) & 0x1FU) << 8;
+
+    FDCAN1->DBTP &= ~FDCAN_DBTP_DTSEG2;
+    FDCAN1->DBTP |= ((time_config->data_tseg2 - 1U) & 0xF) << 4;
+
+    if(initialized){
+        FDCAN1->CCCR &= ~FDCAN_CCCR_INIT;
+    }
+    FDCAN1->CCCR &= ~FDCAN_CCCR_CCE;
+
+    return FDCAN_OK;
 }
 
 uint8_t FDCAN_GetRxErrorCount(){
