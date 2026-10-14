@@ -10,6 +10,8 @@
 /* ========================================================================= */
 
 #define FDCAN_INIT_TIMEOUT_MS 10000 //same as ST
+#define FDCAN_ELEMENT_SIZE 72 //8 bytes header + 64 bytes data
+#define RX_FIFO_START_ADDRESS SRAMCAN_BASE + 0xB0 //ram base + filters = start address of rxFifo for FDCAN1
 #define FDCAN_TIME_CONFIG_DEFAULT() {   \
     .nominal_sjw = 3,                   \
     .nominal_prescaler = 9,             \
@@ -107,7 +109,9 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config);
 */
 void FDCAN_ReadRxMessage(Fdcan_Frame_t *recieve_frame){
 
-
+/*
+    Configure with BRSE, FDOE, FDF, BRS = 1, for CANFD with bit rate switching
+*/
 
 } //use pointer to not copy entire struct :1958
 void FDCAN_SendTxMessage(Fdcan_Frame_t *transmit_frame); //const so that we do not edit what should be sent

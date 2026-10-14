@@ -162,5 +162,12 @@ Fdcan_Diagnostics_t FDCAN_Diagnostics(){
     return fdcan_diagnostics;
 }
 
+void FDCAN_ReadRxMessage(Fdcan_Frame_t *recieve_frame){
+    
+    if(!(FDCAN1->IR & FDCAN_IR_RF0F))
+    uint8_t get_index = (FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> 8U; 
+    uint32_t rx_data = RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE; 
+}
+
 
 //error management section
