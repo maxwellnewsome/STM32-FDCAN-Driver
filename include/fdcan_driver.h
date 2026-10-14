@@ -71,6 +71,7 @@ typedef struct {
 
 typedef struct {
     uint32_t id; //ext id = 29 bit
+    uint32_t flags;
     uint8_t len; //len = max 64 dec, 8 bits = 256 dec
     uint8_t data[64]; //one slot in array =  1 byte = 8 bits
 } Fdcan_Frame_t;

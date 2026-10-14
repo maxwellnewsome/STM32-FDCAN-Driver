@@ -164,9 +164,15 @@ Fdcan_Diagnostics_t FDCAN_Diagnostics(){
 
 void FDCAN_ReadRxMessage(Fdcan_Frame_t *recieve_frame){
     
-    if(!(FDCAN1->IR & FDCAN_IR_RF0F))
-    uint8_t get_index = (FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> 8U; 
-    uint32_t rx_data = RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE; 
+    if(!(FDCAN1->IR & FDCAN_IR_RF0F)){ //rx interrupt register, checking if Rx FIFO 0 is full
+        uint8_t get_index = (FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> 8U;  //RXF0S = Rx FIFO 0 status reg. FOGI = get index
+        uint32_t *rx_element = RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE; 
+        /*an rx element is made up of 8 bytes of header information and 64 bytes of actual data*/
+
+        uint8_t 
+
+    }
+
 }
 
 
