@@ -162,14 +162,46 @@ Fdcan_Diagnostics_t FDCAN_Diagnostics(){
     return fdcan_diagnostics;
 }
 
-void FDCAN_ReadRxMessage(Fdcan_Frame_t *recieve_frame){
+void FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
     
     if(!(FDCAN1->IR & FDCAN_IR_RF0F)){ //rx interrupt register, checking if Rx FIFO 0 is full
-        uint8_t get_index = (FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> 8U;  //RXF0S = Rx FIFO 0 status reg. FOGI = get index
-        uint32_t *rx_element = RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE; 
+        uint8_t get_index = (FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos;  //RXF0S = Rx FIFO 0 status reg. FOGI = get index. Shift 8 bits right 
+        uint32_t *rx_element = (volatile uint32_t*)(RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE); 
+        
         /*an rx element is made up of 8 bytes of header information and 64 bytes of actual data*/
+        uint32_t word0 = *rx_element; 
+        uint32_t word1 = *(rx_element + 1U);
+        
+        uint8_t xtd = (word0 >> 30) & 0x1U;
+        uint32_t id = xtd ? word0 & 0x1FFFFFFU : (word0 >> 18) & 0x7FFU; //29 bit id : 11 bit id
 
-        uint8_t 
+        uint32_t flags0 = (word0 >> 29U) & 0x7U;
+
+        uint32_t flags1 = (((word1 >> 20U) & 0x3U) | ((word1 >> 29U) & 0x4U));
+        uint32_t flags = flags0 | (flags1 << 3U);
+        
+        uint8_t dlc = (word1 >> 16U) & 0xFU;
+        static const uint8_t dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
+        rx_frame->len = dlc_to_length[dlc];
+
+        for(int i = 0; rx_frame->len); //1 word = 4 bytes
+
+        /*
+        
+        for bytes = 16
+        16/4 = 4 words
+        but what if bytes = 15?
+        15/4 = 3.75 ->integer division = 3. now you are doing 3 words = 12 bytes and missing 3 bytes
+
+        solution-> bytes + 3 / 4
+        because -> if bytes = 1, u still get 4/4 = 1 word. but if bytes = 4 = 1 word, 4 + 3 = 7/ 4 = 1 word still!
+        anyways i think its better to do byte by byte into rx_frame->data buffer
+        
+        */
+
+
+        
+        
 
     }
 

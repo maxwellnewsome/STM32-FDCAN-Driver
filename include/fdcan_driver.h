@@ -3,15 +3,16 @@
 
 #include "stdint.h"
 #include "stdbool.h"
+#include "string.h"
 #include <stddef.h>
 
 /* ========================================================================= */
 /* Definitions                                                               */
 /* ========================================================================= */
 
-#define FDCAN_INIT_TIMEOUT_MS 10000 //same as ST
-#define FDCAN_ELEMENT_SIZE 72 //8 bytes header + 64 bytes data
-#define RX_FIFO_START_ADDRESS SRAMCAN_BASE + 0xB0 //ram base + filters = start address of rxFifo for FDCAN1
+#define FDCAN_INIT_TIMEOUT_MS 10000UL //same as ST
+#define FDCAN_ELEMENT_SIZE 72UL //8 bytes header + 64 bytes data
+#define RX_FIFO_START_ADDRESS (SRAMCAN_BASE + 0xB0UL) //ram base + filters = start address of rxFifo for FDCAN1
 #define FDCAN_TIME_CONFIG_DEFAULT() {   \
     .nominal_sjw = 3,                   \
     .nominal_prescaler = 9,             \
