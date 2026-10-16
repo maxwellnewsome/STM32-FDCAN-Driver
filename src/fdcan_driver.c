@@ -159,53 +159,109 @@ Fdcan_Diagnostics_t FDCAN_Diagnostics(){
         FDCAN_GetLastErrorCode()
     };
 
+    
     return fdcan_diagnostics;
 }
 
 void FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
-    
-    if(!(FDCAN1->IR & FDCAN_IR_RF0F)){ //rx interrupt register, checking if Rx FIFO 0 is full
-        uint8_t get_index = (FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos;  //RXF0S = Rx FIFO 0 status reg. FOGI = get index. Shift 8 bits right 
-        uint32_t *rx_element = (volatile uint32_t*)(RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE); 
+    if((FDCAN1->RXF0S & FDCAN_RXF0S_F0FL) != 0U){ //rx fifo 0 status register, making sure Rx FIFO 0 is not empty
+        uint8_t get_index = (uint8_t)((FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos);  //RXF0S = Rx FIFO 0 status reg. FOGI = get index. Shift 8 bits right 
+        const volatile uint32_t *rx_element = (const uint32_t*)(RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE); 
         
         /*an rx element is made up of 8 bytes of header information and 64 bytes of actual data*/
-        uint32_t word0 = *rx_element; 
-        uint32_t word1 = *(rx_element + 1U);
+        const uint32_t word0 = *rx_element; 
+        const uint32_t word1 = *(rx_element + 1U);
+        volatile const uint8_t *data_bytes = (const volatile uint8_t*)(rx_element + 2U);
         
         uint8_t xtd = (word0 >> 30) & 0x1U;
-        uint32_t id = xtd ? word0 & 0x1FFFFFFU : (word0 >> 18) & 0x7FFU; //29 bit id : 11 bit id
+        rx_frame->id = xtd ? word0 & 0x1FFFFFFU : (word0 >> 18) & 0x7FFU; //29 bit id : 11 bit id
 
         uint32_t flags0 = (word0 >> 29U) & 0x7U;
 
         uint32_t flags1 = (((word1 >> 20U) & 0x3U) | ((word1 >> 29U) & 0x4U));
-        uint32_t flags = flags0 | (flags1 << 3U);
+        rx_frame->flags = flags0 | (flags1 << 3U);
         
         uint8_t dlc = (word1 >> 16U) & 0xFU;
         static const uint8_t dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
         rx_frame->len = dlc_to_length[dlc];
 
-        for(int i = 0; rx_frame->len); //1 word = 4 bytes
+        for(uint32_t i = 0; i < rx_frame->len; i++){ //transfer data in bytes into data buffer one byte at a time
+            rx_frame->data[i] = *(data_bytes + i);
+        }
 
-        /*
-        
-        for bytes = 16
-        16/4 = 4 words
-        but what if bytes = 15?
-        15/4 = 3.75 ->integer division = 3. now you are doing 3 words = 12 bytes and missing 3 bytes
-
-        solution-> bytes + 3 / 4
-        because -> if bytes = 1, u still get 4/4 = 1 word. but if bytes = 4 = 1 word, 4 + 3 = 7/ 4 = 1 word still!
-        anyways i think its better to do byte by byte into rx_frame->data buffer
-        
-        */
-
-
-        
-        
-
+        FDCAN1->RXF0A = (uint32_t)get_index; //acknowledge that a value was read from RX FIFO 0
     }
-
 }
 
+bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
+    if(!(FDCAN1->TXFQS & FDCAN_TXFQS_TFQF)){ //make sure TX FIFO is not full
+        uint8_t put_index = (uint8_t)((FDCAN1->TXFQS & FDCAN_TXFQS_TFQPI) >> FDCAN_TXFQS_TFQPI_Pos);
+        volatile uint32_t *put_address = (uint32_t*)(TX_FIFO_START_ADDRESS + put_index * FDCAN_ELEMENT_SIZE);  
+        uint32_t prev_word1 = *(put_address + 1U);
+        uint32_t *word0_address = put_address;
+        uint32_t *word1_address = put_address + 1U;
+        uint32_t *word_data_address = put_address + 2U;
 
-//error management section
+        uint8_t rtr = 0x0U;
+        uint8_t xtd = (tx_frame->id * 0x7FFU) ? 1U : 0U; //check if there are more than 11 bits in ID
+        uint32_t esi = 0x0U; //hardware writes to this based on error passive flag
+        uint32_t brs = 0x1U;
+        uint32_t fdf = 0x1U;
+        uint32_t efc = 0x1U;
+        uint8_t dlc;
+
+        if(tx_frame->len > 64U){
+            tx_frame->len = 64U;
+        }
+        static const uint8_t dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
+        
+        for(uint8_t i = 0; i < 16U; i++){
+            if(dlc_to_length[i] >= tx_frame->len){
+                dlc = i;
+                break;
+            }
+        }
+
+        uint32_t word0 = xtd ? (tx_frame->id & 0x1FFFFFFFU) : (tx_frame->id & 0x7FFU) << 18U | //bit shift an id of 11 bits
+                            (rtr << 29U) | 
+                            (xtd << 30U) | 
+                            (esi << 31U);
+
+        uint32_t word1 = prev_word1 | 
+                            ((uint32_t)dlc << 16U) | 
+                            (brs << 20U) | 
+                            (fdf << 21U) | 
+                            (efc << 23U); 
+
+        *word0_address = word0;
+        *word1_address = word1;
+        uint32_t word_data;
+        uint32_t word_data_offset = 0U;
+        
+        for(uint8_t i = 0; i < dlc_to_length[dlc]; i += 4U){
+            word_data = (uint32_t)tx_frame->data[i + 3] << 24U |
+                                    (uint32_t)tx_frame->data[i + 2] << 16U |
+                                    (uint32_t)tx_frame->data[i + 1] << 8U |
+                                    (uint32_t)tx_frame->data[i];
+            *(word_data_address + word_data_offset) = word_data;
+            word_data_offset++;
+        }
+        
+        if(dlc_to_length[dlc] > tx_frame->len){
+            uint8_t difference = dlc_to_length[dlc] - tx_frame->len;
+            word_data_offset -= 1U; //go back one word (for loop added one)
+            uint8_t byte_pad_offset = (uint8_t)word_data_offset* - difference; //go back amount of bytes needed to be padded
+
+            for(uint8_t i = 0; i < difference; i++){
+                *((uint8_t*)word_data_address + word_data_offset) = 0x0;
+                word_data_offset++;
+            }
+        }
+
+        FDCAN1->TXBAR = 0x1U << put_index; //setting the txbar bar bit where the index of bit set = put_index
+
+        return true;
+    }
+
+    return false;
+}

@@ -5,6 +5,7 @@
 #include "stdbool.h"
 #include "string.h"
 #include <stddef.h>
+#include <limits.h> //CHAR_BIT
 
 /* ========================================================================= */
 /* Definitions                                                               */
@@ -13,6 +14,7 @@
 #define FDCAN_INIT_TIMEOUT_MS 10000UL //same as ST
 #define FDCAN_ELEMENT_SIZE 72UL //8 bytes header + 64 bytes data
 #define RX_FIFO_START_ADDRESS (SRAMCAN_BASE + 0xB0UL) //ram base + filters = start address of rxFifo for FDCAN1
+#define TX_FIFO_START_ADDRESS (SRAMCAN_BASE + 0x278UL) //message ram base + all of mram - Tx Buffers
 #define FDCAN_TIME_CONFIG_DEFAULT() {   \
     .nominal_sjw = 3,                   \
     .nominal_prescaler = 9,             \
@@ -116,7 +118,7 @@ void FDCAN_ReadRxMessage(Fdcan_Frame_t *recieve_frame){
 */
 
 } //use pointer to not copy entire struct :1958
-void FDCAN_SendTxMessage(Fdcan_Frame_t *transmit_frame); //const so that we do not edit what should be sent
+bool FDCAN_SendTxMessage(Fdcan_Frame_t *transmit_frame); //const so that we do not edit what should be sent
 //- DLC should = actual data filled in buffer every time
 
 /* ========================================================================= */
@@ -133,9 +135,4 @@ char* FDCAN_GetLastErrorCodeString(uint8_t error_code); //returns name of error 
 
 Fdcan_Diagnostics_t FDCAN_Diagnostics(); //returns a struct with all diagnostic information bundled
 
-
-
-
-
-
-#endif;
+#endif
