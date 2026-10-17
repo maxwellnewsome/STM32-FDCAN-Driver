@@ -222,6 +222,8 @@ bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
             }
         }
 
+        uint8_t dlc_length = dlc_to_length[dlc];
+
         uint32_t word0 = xtd ? (tx_frame->id & 0x1FFFFFFFU) : (tx_frame->id & 0x7FFU) << 18U | //bit shift an id of 11 bits
                             (rtr << 29U) | 
                             (xtd << 30U) | 
@@ -235,27 +237,34 @@ bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
 
         *word0_address = word0;
         *word1_address = word1;
-        uint32_t word_data;
         uint32_t word_data_offset = 0U;
-        
-        for(uint8_t i = 0; i < dlc_to_length[dlc]; i += 4U){
-            word_data = (uint32_t)tx_frame->data[i + 3] << 24U |
-                                    (uint32_t)tx_frame->data[i + 2] << 16U |
-                                    (uint32_t)tx_frame->data[i + 1] << 8U |
-                                    (uint32_t)tx_frame->data[i];
+/*
+I want to write one word at a time. If the word is will not be complete because there is not real info left (partially empty data slots) i need to pad with 0.
+
+    len = 26
+    last_byte = 26-1 = 25
+    i= 24
+    next, i writes bytes 24,25,26,27
+    if len = 25, i will cause a write of 2 garbage bits
+*/
+        bool need_padding = false;
+
+        for(uint8_t i = 0; i < dlc_length; i += 4U){ //write one word at a time
+            uint32_t word_data = 0U;
+
+            if(!need_padding){
+                for(uint8_t n = 0; n < 4; n++){
+                    if(i + n >= tx_frame->len){ //i + n smaller than dlc_length but equal to tx_frame->len, therefore it has written the last real byte and must start padding
+                        need_padding = true;
+                    }
+                    if(!need_padding){
+                        word_data |= (uint32_t)tx_frame->data[i + n] << n*8U;
+                    }
+                }
+            }
+
             *(word_data_address + word_data_offset) = word_data;
             word_data_offset++;
-        }
-        
-        if(dlc_to_length[dlc] > tx_frame->len){
-            uint8_t difference = dlc_to_length[dlc] - tx_frame->len;
-            word_data_offset -= 1U; //go back one word (for loop added one)
-            uint8_t byte_pad_offset = (uint8_t)word_data_offset* - difference; //go back amount of bytes needed to be padded
-
-            for(uint8_t i = 0; i < difference; i++){
-                *((uint8_t*)word_data_address + word_data_offset) = 0x0;
-                word_data_offset++;
-            }
         }
 
         FDCAN1->TXBAR = 0x1U << put_index; //setting the txbar bar bit where the index of bit set = put_index
