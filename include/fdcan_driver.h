@@ -1,26 +1,28 @@
-#ifndef FDCAN_DRIVER
-#define FDCAN_DRIVER
+#ifndef FDCAN_DRIVER_H
+#define FDCAN_DRIVER_H
 
 #include "stdint.h"
 #include "stdbool.h"
 #include "string.h"
 #include <stddef.h>
-#include <limits.h> //CHAR_BIT
 
 /* ========================================================================= */
 /* Definitions                                                               */
 /* ========================================================================= */
 
-#define FDCAN_INIT_TIMEOUT_MS 10000UL //same as ST
+#define FDCAN_INIT_TIMEOUT_MS 10UL //same as ST
 #define FDCAN_ELEMENT_SIZE 72UL //8 bytes header + 64 bytes data
 #define RX_FIFO_START_ADDRESS (SRAMCAN_BASE + 0xB0UL) //ram base + filters = start address of rxFifo for FDCAN1
 #define TX_FIFO_START_ADDRESS (SRAMCAN_BASE + 0x278UL) //message ram base + all of mram - Tx Buffers
+/*
+compount literal makes new strcut with these default values each call
+*/
 #define FDCAN_TIME_CONFIG_DEFAULT() {   \
     .nominal_sjw = 3,                   \
     .nominal_prescaler = 9,             \
     .nominal_tseg1 = 11,                \
-    .nominal_tseg2 = 2,                 \     
-    .data_sjw = 2,                      \              
+    .nominal_tseg2 = 2,                 \
+    .data_sjw = 2,                      \
     .data_prescaler = 3,                \
     .data_tseg1 = 6,                    \
     .data_tseg2 = 1,                    \
@@ -54,11 +56,6 @@ typedef enum {
 /* ========================================================================= */
 
 /*user must configure struct before initialization*/
-typedef struct {
-    Fdcan_Operation_Mode_t fdcan_mode; //defualt normal
-    Fdcan_Rx_Fifo_Mode_t fdcan_rx_fifo_mode; //default blocking
-    Fdcan_Time_Config_t fdcan_time_config;
-} Fdcan_Config_t;
 
 typedef struct {
     uint32_t nominal_sjw;
@@ -71,6 +68,11 @@ typedef struct {
     uint32_t data_tseg2;
 
 } Fdcan_Time_Config_t;
+typedef struct {
+    Fdcan_Operation_Mode_t fdcan_mode; //defualt normal
+    Fdcan_Rx_Fifo_Mode_t fdcan_rx_fifo_mode; //default blocking
+    Fdcan_Time_Config_t *fdcan_time_config;
+} Fdcan_Config_t;
 
 typedef struct {
     uint32_t id; //ext id = 29 bit
@@ -89,7 +91,6 @@ typedef struct {
 /* Variables                                                          */
 /* ========================================================================= */
 
-bool initialized = false;
 
 /* ========================================================================= */
 /* Function Headers                                                          */
@@ -99,7 +100,7 @@ bool initialized = false;
 /* Initialization                                                            */
 /* ========================================================================= */
 
-void FDCAN_Init();
+Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config);
 Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config);
 
 /* ========================================================================= */
@@ -111,28 +112,31 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config);
     If I have read all 3 messages in a row, I will then write a 2, and the hardware will understand to clear the messages
     from index 0 to 2.
 */
-void FDCAN_ReadRxMessage(Fdcan_Frame_t *recieve_frame){
+void FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame);
 
 /*
     Configure with BRSE, FDOE, FDF, BRS = 1, for CANFD with bit rate switching
 */
 
-} //use pointer to not copy entire struct :1958
-bool FDCAN_SendTxMessage(Fdcan_Frame_t *transmit_frame); //const so that we do not edit what should be sent
+ //use pointer to not copy entire struct :1958
+bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame); //const so that we do not edit what should be sent
 //- DLC should = actual data filled in buffer every time
 
 /* ========================================================================= */
 /* Error checking                                                         */
 /* ========================================================================= */
 
-uint8_t FDCAN_GetRxErrorCount(); //read the FDCAN_ERC REC[6:0] and return value. >127 = error passive
-uint8_t FDCAN_GetTxErrorCount(); //read the FDCAN_ERC TEC[7:0] and return value >127 = error passive > 255 = bus off
-bool FDCAN_ErrorPassive(); //returns true if error passive mode 
-bool FDCAN_BusOffError(); //check if bus off occured 
-bool FDCAN_TimeoutError(); //will return -1 if too many cycle without setting CCCR INIT bit occurs
-uint8_t FDCAN_GetLastErrorCode(); //returns error code from LEC
+uint8_t FDCAN_GetRxErrorCount(void); //read the FDCAN_ERC REC[6:0] and return value. >127 = error passive
+uint8_t FDCAN_GetTxErrorCount(void); //read the FDCAN_ERC TEC[7:0] and return value >127 = error passive > 255 = bus off
+bool FDCAN_ErrorPassive(void); //returns true if error passive mode 
+bool FDCAN_BusOffError(void); //check if bus off occured 
+Fdcan_Status_t FDCAN_TimeoutError(bool want_set); //will return true if too many cycle without setting CCCR INIT bit occurs
+uint8_t FDCAN_GetLastErrorCode(void); //returns error code from LEC
 char* FDCAN_GetLastErrorCodeString(uint8_t error_code); //returns name of error given error code
+Fdcan_Diagnostics_t FDCAN_Diagnostics(void); //returns a struct with all diagnostic information bundled
 
-Fdcan_Diagnostics_t FDCAN_Diagnostics(); //returns a struct with all diagnostic information bundled
+/* ========================================================================= */
+/* Helpers                                                         */
+/* ========================================================================= */
 
 #endif

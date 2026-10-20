@@ -1,30 +1,42 @@
 #include "fdcan_driver.h"
 #include "stm32g474xx.h"
+#include "board.h"
 
+static bool initialized = false;
 
-
-void FDCAN_Init(Fdcan_Config_t config){
+Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config){
     FDCAN1->CCCR |= FDCAN_CCCR_INIT; 
+
+    initialized = false;
+    Fdcan_Status_t fdcan_status = FDCAN_TimeoutError(true);
+    if(fdcan_status != FDCAN_OK){
+        return fdcan_status;
+    }
+
+    FDCAN1->CCCR |= FDCAN_CCCR_CCE; //set configuration change enable bit
     FDCAN1->CCCR |= FDCAN_CCCR_FDOE; //set to CAN FD operating mode
 
-    FDCAN_Time_Init(config.fdcan_time_config);
+    fdcan_status = FDCAN_Time_Init(config->fdcan_time_config);
+    if(fdcan_status != FDCAN_OK){
+        return fdcan_status;
+    }
 
-    if(config.fdcan_mode == FDCAN_MODE_RESTRICTED){
+    if(config->fdcan_mode == FDCAN_MODE_RESTRICTED){
         FDCAN1->CCCR |= FDCAN_CCCR_ASM; //clear restricted mode bit (extra caution)
     }
     else {
         FDCAN1->CCCR &= ~FDCAN_CCCR_ASM;
     }
 
-    if(config.fdcan_mode == FDCAN_MODE_BUS_MONITORING){
+    if(config->fdcan_mode == FDCAN_MODE_BUS_MONITORING){
         FDCAN1->CCCR |= FDCAN_CCCR_MON; //clear bus monitoring mode
     }
     else {
         FDCAN1->CCCR &= ~FDCAN_CCCR_MON;
     }
 
-    if(config.fdcan_mode == FDCAN_MODE_EXTERNAL_LOOPBACK || FDCAN_MODE_INTERNAL_LOOPBACK){
-        if(config.fdcan_mode != FDCAN_MODE_EXTERNAL_LOOPBACK){
+    if(config->fdcan_mode == FDCAN_MODE_EXTERNAL_LOOPBACK || FDCAN_MODE_INTERNAL_LOOPBACK){
+        if(config->fdcan_mode != FDCAN_MODE_EXTERNAL_LOOPBACK){
             FDCAN1->CCCR |= FDCAN_CCCR_MON;
         }
         FDCAN1->TEST |= FDCAN_TEST_LBCK; //clear loop-back mode bit
@@ -33,31 +45,42 @@ void FDCAN_Init(Fdcan_Config_t config){
         FDCAN1->TEST &= ~FDCAN_TEST_LBCK;
     }
 
-    if(config.fdcan_mode == FDCAN_MODE_INTERNAL_LOOPBACK){
+    if(config->fdcan_mode == FDCAN_MODE_INTERNAL_LOOPBACK){
         FDCAN1->CCCR |= FDCAN_CCCR_MON;
         FDCAN1->TEST |= FDCAN_TEST_LBCK;
     }
 
+    FDCAN1->CCCR |= FDCAN_CCCR_BRSE; //set bit rate switch mode
     FDCAN1->CCCR &= ~FDCAN_CCCR_DAR; //make sure Disable Automatic Retransmission is off
     FDCAN1->CCCR &= ~FDCAN_CCCR_CSR; //clear power down mode bit 
-    FDCAN1->CCCR |= FDCAN_CCCR_CCE; //set configuration change enable bit so that I can write to timestamp gen bit
     FDCAN1->TSCC &= ~FDCAN_TSCC_TSS; //clear timestamp generation bit (for now)
     FDCAN1->TOCC &= ~FDCAN_TOCC_ETOC; //clear ETOC (time counter enable bit)
     FDCAN1->TXBC |= FDCAN_TXBC_TFQM; //setting Tx queue mode instead of TX FIFO mode. Reads ID's
-    
-    //other init stuff
 
-    FDCAN1->CCCR &= ~FDCAN_CCCR_INIT; //variable before set 1 bit, so ~ makes that bit =0, all other bits = 1, & makes ccr init bit = 0
-    initialized = true;
+    FDCAN1->CCCR &= ~FDCAN_CCCR_INIT; 
+    fdcan_status = FDCAN_TimeoutError(false);
+    if(fdcan_status == FDCAN_OK){
+        initialized = true;
+    }
+
+    return fdcan_status;
 }
 
 Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
 
     FDCAN1->CCCR |= FDCAN_CCCR_INIT;
+
+    Fdcan_Status_t fdcan_status = FDCAN_OK;
+    fdcan_status = FDCAN_TimeoutError(true);
+    if(fdcan_status != FDCAN_OK){
+        return fdcan_status;
+    }
+
     FDCAN1->CCCR |= FDCAN_CCCR_CCE;
 
     if(time_config == NULL){
-        *time_config = (Fdcan_Time_Config_t)FDCAN_TIME_CONFIG_DEFAULT();
+        static Fdcan_Time_Config_t default_time_config = (Fdcan_Time_Config_t)FDCAN_TIME_CONFIG_DEFAULT();
+        time_config = &default_time_config;
     }
 
     if(time_config->nominal_sjw > time_config->nominal_tseg2){
@@ -102,10 +125,10 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
 
     if(initialized){
         FDCAN1->CCCR &= ~FDCAN_CCCR_INIT;
+        fdcan_status = FDCAN_TimeoutError(false);
     }
-    FDCAN1->CCCR &= ~FDCAN_CCCR_CCE;
 
-    return FDCAN_OK;
+    return fdcan_status;
 }
 
 uint8_t FDCAN_GetRxErrorCount(){
@@ -124,15 +147,15 @@ bool FDCAN_ErrorPassive(){
     return FDCAN1->PSR & FDCAN_PSR_EP;
 }
 
-bool FDCAN_TimeoutError(){
-    uint32_t start_time = get_tick();
+Fdcan_Status_t FDCAN_TimeoutError(bool want_set){
+    uint32_t start_time = FDCAN_GetTick();
 
-    while(FDCAN1->CCCR & FDCAN_CCCR_INIT == 0){
-        if(get_tick() - start_time >= FDCAN_INIT_TIMEOUT_MS)
-            return true;
-        
-            return false;
+    while((FDCAN1->CCCR & FDCAN_CCCR_INIT) == !want_set){
+        if(FDCAN_GetTick() - start_time >= FDCAN_INIT_TIMEOUT_MS){
+            return FDCAN_TIMEOUT;
+        }
     }
+    return FDCAN_OK;
 }
 
 char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
@@ -144,7 +167,7 @@ char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
         case 0b101 : return "Bit0 error";
         case 0b110 : return "CRC error";
         case 0b111 : return "No change";
-        default : "Error code did not match any LEC errors";
+        default : return "Error code did not match any LEC errors";
     }
 }
 
@@ -197,18 +220,19 @@ bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
     if(!(FDCAN1->TXFQS & FDCAN_TXFQS_TFQF)){ //make sure TX FIFO is not full
         uint8_t put_index = (uint8_t)((FDCAN1->TXFQS & FDCAN_TXFQS_TFQPI) >> FDCAN_TXFQS_TFQPI_Pos);
         volatile uint32_t *put_address = (uint32_t*)(TX_FIFO_START_ADDRESS + put_index * FDCAN_ELEMENT_SIZE);  
-        uint32_t prev_word1 = *(put_address + 1U);
-        uint32_t *word0_address = put_address;
-        uint32_t *word1_address = put_address + 1U;
-        uint32_t *word_data_address = put_address + 2U;
+        volatile uint32_t prev_word1 = *(put_address + 1U);
+        volatile uint32_t *word0_address = put_address;
+        volatile uint32_t *word1_address = put_address + 1U;
+        volatile uint32_t *word_data_address = put_address + 2U;
 
         uint8_t rtr = 0x0U;
-        uint8_t xtd = (tx_frame->id * 0x7FFU) ? 1U : 0U; //check if there are more than 11 bits in ID
+        uint8_t xtd = 0x0U; //dont need more
         uint32_t esi = 0x0U; //hardware writes to this based on error passive flag
         uint32_t brs = 0x1U;
         uint32_t fdf = 0x1U;
         uint32_t efc = 0x1U;
-        uint8_t dlc;
+
+        uint8_t dlc = 0U;
 
         if(tx_frame->len > 64U){
             tx_frame->len = 64U;
