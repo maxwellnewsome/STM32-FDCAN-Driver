@@ -17,37 +17,40 @@ Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config){
     FDCAN1->CCCR |= FDCAN_CCCR_FDOE; //set to CAN FD operating mode
 
     fdcan_status = FDCAN_Time_Init(config->fdcan_time_config);
+
     if(fdcan_status != FDCAN_OK){
         return fdcan_status;
     }
 
-    if(config->fdcan_mode == FDCAN_MODE_RESTRICTED){
-        FDCAN1->CCCR |= FDCAN_CCCR_ASM; //clear restricted mode bit (extra caution)
-    }
-    else {
-        FDCAN1->CCCR &= ~FDCAN_CCCR_ASM;
-    }
+    FDCAN1->CCCR &= ~FDCAN_CCCR_ASM;
+    FDCAN1->CCCR &= ~FDCAN_CCCR_MON;
+    FDCAN1->CCCR &= ~FDCAN_CCCR_TEST; //explicitly clear test bit to remove stored values or internal/external bits (only one should be set at a time)
 
-    if(config->fdcan_mode == FDCAN_MODE_BUS_MONITORING){
-        FDCAN1->CCCR |= FDCAN_CCCR_MON; //clear bus monitoring mode
-    }
-    else {
-        FDCAN1->CCCR &= ~FDCAN_CCCR_MON;
-    }
-
-    if(config->fdcan_mode == FDCAN_MODE_EXTERNAL_LOOPBACK || FDCAN_MODE_INTERNAL_LOOPBACK){
-        if(config->fdcan_mode != FDCAN_MODE_EXTERNAL_LOOPBACK){
-            FDCAN1->CCCR |= FDCAN_CCCR_MON;
+    switch(config->fdcan_mode){
+        case FDCAN_MODE_RESTRICTED : FDCAN1->CCCR |= FDCAN_CCCR_ASM;
+            break;
+        case FDCAN_MODE_BUS_MONITORING : FDCAN1->CCCR |= FDCAN_CCCR_MON;
+            break;
+        case FDCAN_MODE_EXTERNAL_LOOPBACK : {
+            FDCAN1->CCCR &= ~FDCAN_CCCR_TEST;
+            FDCAN1->TEST |= FDCAN_TEST_LBCK;
         }
-        FDCAN1->TEST |= FDCAN_TEST_LBCK; //clear loop-back mode bit
-    }
-    else {
-        FDCAN1->TEST &= ~FDCAN_TEST_LBCK;
+            break;
+        case FDCAN_MODE_INTERNAL_LOOPBACK : {
+            FDCAN1->CCCR |= FDCAN_CCCR_MON;
+            FDCAN1->CCCR &= ~FDCAN_CCCR_TEST;
+            FDCAN1->TEST |= FDCAN_TEST_LBCK;
+        }
+            break;
+        default :
+            break;
     }
 
-    if(config->fdcan_mode == FDCAN_MODE_INTERNAL_LOOPBACK){
-        FDCAN1->CCCR |= FDCAN_CCCR_MON;
-        FDCAN1->TEST |= FDCAN_TEST_LBCK;
+    if(config->fdcan_rx_fifo_mode == FDCAN_FIFO_MODE_BLOCKING){
+        FDCAN1->RXGFC &= ~FDCAN_RXGFC_F0OM;
+    }
+    else{
+        FDCAN1->RXGFC |= FDCAN_RXGFC_F0OM;
     }
 
     FDCAN1->CCCR |= FDCAN_CCCR_BRSE; //set bit rate switch mode
@@ -87,7 +90,7 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
         time_config->nominal_sjw = time_config->nominal_tseg2;
     }
 
-    if(time_config->nominal_sjw > 127) {
+    if(time_config->nominal_sjw > 128) {
         time_config->nominal_sjw = 127;
     }
 
@@ -95,12 +98,12 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
         time_config->data_sjw = time_config->data_tseg2;
     }
 
-    if(time_config->data_sjw > 15) {
+    if(time_config->data_sjw > 16) {
         time_config->data_sjw = 15;
     }
 
     FDCAN1->NBTP &= ~FDCAN_NBTP_NSJW;
-    FDCAN1->NBTP |= ((time_config->nominal_sjw) & 0x3FU) << 25;
+    FDCAN1->NBTP |= ((time_config->nominal_sjw - 1U) & 0x7FU) << 25;
 
     FDCAN1->NBTP &= ~FDCAN_NBTP_NBRP; 
     FDCAN1->NBTP |= ((time_config->nominal_prescaler - 1U) & 0x1FFU) << 16;
@@ -109,10 +112,10 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
     FDCAN1->NBTP |= ((time_config->nominal_tseg1 - 1U) & 0xFFU) << 8;
 
     FDCAN1->NBTP &= ~FDCAN_NBTP_NTSEG2;
-    FDCAN1->NBTP |= ((time_config->nominal_tseg2 - 1U) & 0x3F);
+    FDCAN1->NBTP |= ((time_config->nominal_tseg2 - 1U) & 0x7FU);
 
     FDCAN1->DBTP &= ~FDCAN_DBTP_DSJW;
-    FDCAN1->DBTP |= ((time_config->data_sjw) & 0xFU);
+    FDCAN1->DBTP |= ((time_config->data_sjw - 1U) & 0xFU);
 
     FDCAN1->DBTP &= ~FDCAN_DBTP_DBRP; 
     FDCAN1->DBTP |= ((time_config->data_prescaler - 1U) & 0x1FU) << 16;
