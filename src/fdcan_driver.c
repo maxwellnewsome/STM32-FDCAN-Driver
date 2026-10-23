@@ -71,6 +71,26 @@ Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config){
 
 Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
 
+    if(time_config == NULL){
+        static Fdcan_Time_Config_t default_time_config = (Fdcan_Time_Config_t)FDCAN_TIME_CONFIG_DEFAULT();
+        time_config = &default_time_config;
+    }
+
+    if(time_config->nominal_sjw > time_config->nominal_tseg2 || time_config->data_sjw > time_config->data_tseg2){
+        return FDCAN_INVALID_PARAM;
+    }
+
+    if(!(in_range(time_config->nominal_prescaler, 1U, 512U) &&
+        in_range(time_config->nominal_sjw, 1U, 128U) &&
+        in_range(time_config->nominal_tseg1, 1U, 256U) &&
+        in_range(time_config->nominal_tseg2, 1U, 128U) &&
+        in_range(time_config->data_prescaler, 1U, 32U) &&
+        in_range(time_config->data_sjw, 1U, 16U) &&
+        in_range(time_config->data_tseg1, 1U, 32U) &&
+        in_range(time_config->data_tseg2, 1U, 16U))) {
+        return FDCAN_INVALID_PARAM;
+    }
+
     FDCAN1->CCCR |= FDCAN_CCCR_INIT;
 
     Fdcan_Status_t fdcan_status = FDCAN_OK;
@@ -81,26 +101,12 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
 
     FDCAN1->CCCR |= FDCAN_CCCR_CCE;
 
-    if(time_config == NULL){
-        static Fdcan_Time_Config_t default_time_config = (Fdcan_Time_Config_t)FDCAN_TIME_CONFIG_DEFAULT();
-        time_config = &default_time_config;
-    }
+    uint32_t tdco = time_config->data_prescaler * time_config->data_tseg1;
+    if(tdco > 127){
+        return FDCAN_INVALID_PARAM;
+    } 
 
-    if(time_config->nominal_sjw > time_config->nominal_tseg2){
-        time_config->nominal_sjw = time_config->nominal_tseg2;
-    }
-
-    if(time_config->nominal_sjw > 128) {
-        time_config->nominal_sjw = 127;
-    }
-
-    if(time_config->data_sjw > time_config->data_tseg2){
-        time_config->data_sjw = time_config->data_tseg2;
-    }
-
-    if(time_config->data_sjw > 16) {
-        time_config->data_sjw = 15;
-    }
+    FDCAN1->TDCR = tdco << 0x8U;
 
     FDCAN1->NBTP &= ~FDCAN_NBTP_NSJW;
     FDCAN1->NBTP |= ((time_config->nominal_sjw - 1U) & 0x7FU) << 25;
@@ -114,9 +120,6 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
     FDCAN1->NBTP &= ~FDCAN_NBTP_NTSEG2;
     FDCAN1->NBTP |= ((time_config->nominal_tseg2 - 1U) & 0x7FU);
 
-    FDCAN1->DBTP &= ~FDCAN_DBTP_DSJW;
-    FDCAN1->DBTP |= ((time_config->data_sjw - 1U) & 0xFU);
-
     FDCAN1->DBTP &= ~FDCAN_DBTP_DBRP; 
     FDCAN1->DBTP |= ((time_config->data_prescaler - 1U) & 0x1FU) << 16;
 
@@ -125,6 +128,9 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
 
     FDCAN1->DBTP &= ~FDCAN_DBTP_DTSEG2;
     FDCAN1->DBTP |= ((time_config->data_tseg2 - 1U) & 0xF) << 4;
+
+    FDCAN1->DBTP &= ~FDCAN_DBTP_DSJW;
+    FDCAN1->DBTP |= ((time_config->data_sjw - 1U) & 0xFU);
 
     if(initialized){
         FDCAN1->CCCR &= ~FDCAN_CCCR_INIT;
@@ -135,30 +141,22 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
 }
 
 uint8_t FDCAN_GetRxErrorCount(){
-    return FDCAN1->ECR & FDCAN_ECR_REC;
+    return (FDCAN1->ECR & FDCAN_ECR_REC) >> FDCAN_ECR_REC_Pos;
 }
 
 uint8_t FDCAN_GetTxErrorCount(){
-    return FDCAN1->ECR & FDCAN_ECR_TEC;
+    return (FDCAN1->ECR & FDCAN_ECR_TEC) >> FDCAN_ECR_TEC_Pos;
 }
 
-bool FDCAN_BusOffError(){
-    return FDCAN1->PSR & FDCAN_PSR_BO;
-}
+Fdcan_Diagnostics_t FDCAN_Diagnostics(){
+    uint32_t current_psr = FDCAN1->PSR;
+    Fdcan_Diagnostics_t fdcan_diagnostics  = {
+        FDCAN_ErrorPassive(current_psr),
+        FDCAN_BusOffError(current_psr),
+        FDCAN_GetLastErrorCode(current_psr)
+    };
 
-bool FDCAN_ErrorPassive(){
-    return FDCAN1->PSR & FDCAN_PSR_EP;
-}
-
-Fdcan_Status_t FDCAN_TimeoutError(bool want_set){
-    uint32_t start_time = FDCAN_GetTick();
-
-    while((FDCAN1->CCCR & FDCAN_CCCR_INIT) == !want_set){
-        if(FDCAN_GetTick() - start_time >= FDCAN_INIT_TIMEOUT_MS){
-            return FDCAN_TIMEOUT;
-        }
-    }
-    return FDCAN_OK;
+    return fdcan_diagnostics;
 }
 
 char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
@@ -174,22 +172,18 @@ char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
     }
 }
 
-uint8_t FDCAN_GetLastErrorCode(){
-    return FDCAN1->PSR & FDCAN_PSR_LEC;
+Fdcan_Status_t FDCAN_TimeoutError(bool want_set){
+    uint32_t start_time = FDCAN_GetTick();
+
+    while((FDCAN1->CCCR & FDCAN_CCCR_INIT) == !want_set){
+        if(FDCAN_GetTick() - start_time >= FDCAN_INIT_TIMEOUT_MS){
+            return FDCAN_TIMEOUT;
+        }
+    }
+    return FDCAN_OK;
 }
 
-Fdcan_Diagnostics_t FDCAN_Diagnostics(){
-    Fdcan_Diagnostics_t fdcan_diagnostics  = {
-        FDCAN_ErrorPassive(),
-        FDCAN_BusOffError(),
-        FDCAN_GetLastErrorCode()
-    };
-
-    
-    return fdcan_diagnostics;
-}
-
-void FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
+Fdcan_Status_t FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
     if((FDCAN1->RXF0S & FDCAN_RXF0S_F0FL) != 0U){ //rx fifo 0 status register, making sure Rx FIFO 0 is not empty
         uint8_t get_index = (uint8_t)((FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos);  //RXF0S = Rx FIFO 0 status reg. FOGI = get index. Shift 8 bits right 
         const volatile uint32_t *rx_element = (const uint32_t*)(RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE); 
@@ -200,7 +194,7 @@ void FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
         volatile const uint8_t *data_bytes = (const volatile uint8_t*)(rx_element + 2U);
         
         uint8_t xtd = (word0 >> 30) & 0x1U;
-        rx_frame->id = xtd ? word0 & 0x1FFFFFFU : (word0 >> 18) & 0x7FFU; //29 bit id : 11 bit id
+        rx_frame->id = xtd ? word0 & 0x1FFFFFFFU : (word0 >> 18) & 0x7FFU; //29 bit id : 11 bit id
 
         uint32_t flags0 = (word0 >> 29U) & 0x7U;
 
@@ -216,6 +210,10 @@ void FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
         }
 
         FDCAN1->RXF0A = (uint32_t)get_index; //acknowledge that a value was read from RX FIFO 0
+        return FDCAN_OK;
+    }
+    else{
+        return FDCAN_RX_FIFO_EMPTY;
     }
 }
 
@@ -300,4 +298,24 @@ I want to write one word at a time. If the word is will not be complete because 
     }
 
     return false;
+}
+
+/* ========================================================================= */
+/* Helpers                                                                   */
+/* ========================================================================= */
+
+static bool FDCAN_BusOffError(uint32_t psr){
+    return ((psr & FDCAN_PSR_BO) >> FDCAN_PSR_BO_Pos) & 0x1U;
+}
+
+static bool FDCAN_ErrorPassive(uint32_t psr){
+    return ((psr & FDCAN_PSR_EP) >> FDCAN_PSR_EP_Pos) & 0x1U;
+}
+
+static uint8_t FDCAN_GetLastErrorCode(uint32_t psr){
+    return (psr & FDCAN_PSR_LEC) >> FDCAN_PSR_LEC_Pos;
+}
+
+static bool in_range(uint32_t value, uint32_t max, uint32_t min){
+    return value <= max && value >= min;
 }

@@ -15,9 +15,10 @@
 #define RX_FIFO_START_ADDRESS (SRAMCAN_BASE + 0xB0UL) //ram base + filters = start address of rxFifo for FDCAN1
 #define TX_FIFO_START_ADDRESS (SRAMCAN_BASE + 0x278UL) //message ram base + all of mram - Tx Buffers
 /*
-compount literal makes new strcut with these default values each call
+Compount literal makes new strcut with these default values each call.
+This struct is for a clock rate of 80MHz
 */
-#define FDCAN_TIME_CONFIG_DEFAULT() {   \
+#define FDCAN_TIME_CONFIG_DEFAULT() {   \ 
     .nominal_sjw = 3,                   \
     .nominal_prescaler = 9,             \
     .nominal_tseg1 = 11,                \
@@ -33,9 +34,11 @@ compount literal makes new strcut with these default values each call
 /* ========================================================================= */
 
 typedef enum {
-    FDCAN_BUS_OFF = -2,
-    FDCAN_TIMEOUT = -1,
-    FDCAN_OK = 0
+    FDCAN_OK,
+    FDCAN_BUS_OFF,
+    FDCAN_TIMEOUT,
+    FDCAN_INVALID_PARAM,
+    FDCAN_RX_FIFO_EMPTY
 }Fdcan_Status_t;
 
 typedef enum {
@@ -128,10 +131,10 @@ bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame); //const so that we do not edi
 
 uint8_t FDCAN_GetRxErrorCount(void); //read the FDCAN_ERC REC[6:0] and return value. >127 = error passive
 uint8_t FDCAN_GetTxErrorCount(void); //read the FDCAN_ERC TEC[7:0] and return value >127 = error passive > 255 = bus off
-bool FDCAN_ErrorPassive(void); //returns true if error passive mode 
-bool FDCAN_BusOffError(void); //check if bus off occured 
+bool FDCAN_ErrorPassive(uint32_t psr); //returns true if error passive mode 
+bool FDCAN_BusOffError(uint32_t psr); //check if bus off occured 
 Fdcan_Status_t FDCAN_TimeoutError(bool want_set); //will return true if too many cycle without setting CCCR INIT bit occurs
-uint8_t FDCAN_GetLastErrorCode(void); //returns error code from LEC
+uint8_t FDCAN_GetLastErrorCode(uint32_t psr); //returns error code from LEC
 char* FDCAN_GetLastErrorCodeString(uint8_t error_code); //returns name of error given error code
 Fdcan_Diagnostics_t FDCAN_Diagnostics(void); //returns a struct with all diagnostic information bundled
 
