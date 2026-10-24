@@ -20,13 +20,13 @@ This struct is for a clock rate of 80MHz
 */
 #define FDCAN_TIME_CONFIG_DEFAULT() {   \ 
     .nominal_sjw = 3,                   \
-    .nominal_prescaler = 9,             \
-    .nominal_tseg1 = 11,                \
-    .nominal_tseg2 = 2,                 \
+    .nominal_prescaler = 10,             \
+    .nominal_tseg1 = 12,                \
+    .nominal_tseg2 = 3,                 \
     .data_sjw = 2,                      \
-    .data_prescaler = 3,                \
-    .data_tseg1 = 6,                    \
-    .data_tseg2 = 1,                    \
+    .data_prescaler = 4,                \
+    .data_tseg1 = 7,                    \
+    .data_tseg2 = 2,                    \
 }
 
 /* ========================================================================= */
@@ -38,7 +38,8 @@ typedef enum {
     FDCAN_BUS_OFF,
     FDCAN_TIMEOUT,
     FDCAN_INVALID_PARAM,
-    FDCAN_RX_FIFO_EMPTY
+    FDCAN_RX_FIFO_EMPTY,
+    FDCAN_TX_FIFO_FULL
 }Fdcan_Status_t;
 
 typedef enum {
@@ -115,7 +116,7 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config);
     If I have read all 3 messages in a row, I will then write a 2, and the hardware will understand to clear the messages
     from index 0 to 2.
 */
-void FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame);
+Fdcan_Status_t FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame);
 
 /*
     Configure with BRSE, FDOE, FDF, BRS = 1, for CANFD with bit rate switching

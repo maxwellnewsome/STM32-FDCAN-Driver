@@ -4,6 +4,26 @@
 
 static bool initialized = false;
 
+/* ========================================================================= */
+/* Helpers                                                                   */
+/* ========================================================================= */
+
+static bool FDCAN_BusOffError(uint32_t psr){
+    return ((psr & FDCAN_PSR_BO) >> FDCAN_PSR_BO_Pos) & 0x1U;
+}
+
+static bool FDCAN_ErrorPassive(uint32_t psr){
+    return ((psr & FDCAN_PSR_EP) >> FDCAN_PSR_EP_Pos) & 0x1U;
+}
+
+static uint8_t FDCAN_GetLastErrorCode(uint32_t psr){
+    return (psr & FDCAN_PSR_LEC) >> FDCAN_PSR_LEC_Pos;
+}
+
+static bool in_range(uint32_t value, uint32_t max, uint32_t min){
+    return value <= max && value >= min;
+}
+
 Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config){
     FDCAN1->CCCR |= FDCAN_CCCR_INIT; 
 
@@ -32,13 +52,13 @@ Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config){
         case FDCAN_MODE_BUS_MONITORING : FDCAN1->CCCR |= FDCAN_CCCR_MON;
             break;
         case FDCAN_MODE_EXTERNAL_LOOPBACK : {
-            FDCAN1->CCCR &= ~FDCAN_CCCR_TEST;
+            FDCAN1->CCCR |= FDCAN_CCCR_TEST;
             FDCAN1->TEST |= FDCAN_TEST_LBCK;
         }
             break;
         case FDCAN_MODE_INTERNAL_LOOPBACK : {
             FDCAN1->CCCR |= FDCAN_CCCR_MON;
-            FDCAN1->CCCR &= ~FDCAN_CCCR_TEST;
+            FDCAN1->CCCR |= FDCAN_CCCR_TEST;
             FDCAN1->TEST |= FDCAN_TEST_LBCK;
         }
             break;
@@ -69,8 +89,7 @@ Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config){
     return fdcan_status;
 }
 
-Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
-
+Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){ 
     if(time_config == NULL){
         static Fdcan_Time_Config_t default_time_config = (Fdcan_Time_Config_t)FDCAN_TIME_CONFIG_DEFAULT();
         time_config = &default_time_config;
@@ -79,15 +98,20 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
     if(time_config->nominal_sjw > time_config->nominal_tseg2 || time_config->data_sjw > time_config->data_tseg2){
         return FDCAN_INVALID_PARAM;
     }
+    
+    uint32_t tdco = time_config->data_prescaler * time_config->data_tseg1;
+    if(tdco > 127){
+        return FDCAN_INVALID_PARAM;
+    }
 
-    if(!(in_range(time_config->nominal_prescaler, 1U, 512U) &&
-        in_range(time_config->nominal_sjw, 1U, 128U) &&
-        in_range(time_config->nominal_tseg1, 1U, 256U) &&
-        in_range(time_config->nominal_tseg2, 1U, 128U) &&
-        in_range(time_config->data_prescaler, 1U, 32U) &&
-        in_range(time_config->data_sjw, 1U, 16U) &&
-        in_range(time_config->data_tseg1, 1U, 32U) &&
-        in_range(time_config->data_tseg2, 1U, 16U))) {
+    if(!(in_range(time_config->nominal_prescaler, 512U, 1U) &&
+        in_range(time_config->nominal_sjw, 128U, 1U) &&
+        in_range(time_config->nominal_tseg1, 256U, 1U) &&
+        in_range(time_config->nominal_tseg2, 128U, 1U) &&
+        in_range(time_config->data_prescaler, 32U, 1U) &&
+        in_range(time_config->data_sjw, 16U, 1U) &&
+        in_range(time_config->data_tseg1, 32U, 1U) &&
+        in_range(time_config->data_tseg2, 16U, 1U))) {
         return FDCAN_INVALID_PARAM;
     }
 
@@ -101,12 +125,8 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
 
     FDCAN1->CCCR |= FDCAN_CCCR_CCE;
 
-    uint32_t tdco = time_config->data_prescaler * time_config->data_tseg1;
-    if(tdco > 127){
-        return FDCAN_INVALID_PARAM;
-    } 
-
     FDCAN1->TDCR = tdco << 0x8U;
+    FDCAN1->DBTP |= FDCAN_DBTP_TDC;
 
     FDCAN1->NBTP &= ~FDCAN_NBTP_NSJW;
     FDCAN1->NBTP |= ((time_config->nominal_sjw - 1U) & 0x7FU) << 25;
@@ -161,8 +181,9 @@ Fdcan_Diagnostics_t FDCAN_Diagnostics(){
 
 char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
     switch(error_code) {
-        case 0b001 : return "No error";
-        case 0b010 : return "Stuff error";
+        case 0b000 : return "No error";
+        case 0b001 : return "Stuff error";
+        case 0b010 : return "Form error";
         case 0b011 : return "Ack error";
         case 0b100 : return "Bit1 error";
         case 0b101 : return "Bit0 error";
@@ -217,11 +238,10 @@ Fdcan_Status_t FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
     }
 }
 
-bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
+Fdcan_Status_t FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
     if(!(FDCAN1->TXFQS & FDCAN_TXFQS_TFQF)){ //make sure TX FIFO is not full
         uint8_t put_index = (uint8_t)((FDCAN1->TXFQS & FDCAN_TXFQS_TFQPI) >> FDCAN_TXFQS_TFQPI_Pos);
         volatile uint32_t *put_address = (uint32_t*)(TX_FIFO_START_ADDRESS + put_index * FDCAN_ELEMENT_SIZE);  
-        volatile uint32_t prev_word1 = *(put_address + 1U);
         volatile uint32_t *word0_address = put_address;
         volatile uint32_t *word1_address = put_address + 1U;
         volatile uint32_t *word_data_address = put_address + 2U;
@@ -231,12 +251,12 @@ bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
         uint32_t esi = 0x0U; //hardware writes to this based on error passive flag
         uint32_t brs = 0x1U;
         uint32_t fdf = 0x1U;
-        uint32_t efc = 0x1U;
+        uint32_t efc = 0x1U; 
 
         uint8_t dlc = 0U;
 
         if(tx_frame->len > 64U){
-            tx_frame->len = 64U;
+            return FDCAN_INVALID_PARAM;
         }
         static const uint8_t dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
         
@@ -246,16 +266,18 @@ bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
                 break;
             }
         }
-
         uint8_t dlc_length = dlc_to_length[dlc];
 
-        uint32_t word0 = xtd ? (tx_frame->id & 0x1FFFFFFFU) : (tx_frame->id & 0x7FFU) << 18U | //bit shift an id of 11 bits
+        if(!xtd && (tx_frame->id > 0x7FFU)){
+            return FDCAN_INVALID_PARAM;
+        }
+
+        uint32_t word0 = (xtd ? (tx_frame->id & 0x1FFFFFFFU) : (tx_frame->id & 0x7FFU) << 18U) | //bit shift an id of 11 bits
                             (rtr << 29U) | 
                             (xtd << 30U) | 
                             (esi << 31U);
 
-        uint32_t word1 = prev_word1 | 
-                            ((uint32_t)dlc << 16U) | 
+        uint32_t word1 =  ((uint32_t)dlc << 16U) | 
                             (brs << 20U) | 
                             (fdf << 21U) | 
                             (efc << 23U); 
@@ -294,28 +316,8 @@ I want to write one word at a time. If the word is will not be complete because 
 
         FDCAN1->TXBAR = 0x1U << put_index; //setting the txbar bar bit where the index of bit set = put_index
 
-        return true;
+        return FDCAN_OK;;
     }
 
-    return false;
-}
-
-/* ========================================================================= */
-/* Helpers                                                                   */
-/* ========================================================================= */
-
-static bool FDCAN_BusOffError(uint32_t psr){
-    return ((psr & FDCAN_PSR_BO) >> FDCAN_PSR_BO_Pos) & 0x1U;
-}
-
-static bool FDCAN_ErrorPassive(uint32_t psr){
-    return ((psr & FDCAN_PSR_EP) >> FDCAN_PSR_EP_Pos) & 0x1U;
-}
-
-static uint8_t FDCAN_GetLastErrorCode(uint32_t psr){
-    return (psr & FDCAN_PSR_LEC) >> FDCAN_PSR_LEC_Pos;
-}
-
-static bool in_range(uint32_t value, uint32_t max, uint32_t min){
-    return value <= max && value >= min;
+    return FDCAN_TX_FIFO_FULL;
 }
