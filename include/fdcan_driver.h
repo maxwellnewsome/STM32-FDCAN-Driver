@@ -19,14 +19,14 @@ Compount literal makes new strcut with these default values each call.
 This struct is for a clock rate of 80MHz
 */
 #define FDCAN_TIME_CONFIG_DEFAULT() {   \ 
-    .nominal_sjw = 3,                   \
-    .nominal_prescaler = 10,             \
-    .nominal_tseg1 = 12,                \
-    .nominal_tseg2 = 3,                 \
-    .data_sjw = 2,                      \
-    .data_prescaler = 4,                \
-    .data_tseg1 = 7,                    \
-    .data_tseg2 = 2,                    \
+    .nominal_sjw = 32,                  \
+    .nominal_prescaler = 1,             \
+    .nominal_tseg1 = 127,               \
+    .nominal_tseg2 = 32,                \
+    .data_sjw = 8,                      \
+    .data_prescaler = 1,                \
+    .data_tseg1 = 31,                   \
+    .data_tseg2 = 8,                    \
 }
 
 /* ========================================================================= */
