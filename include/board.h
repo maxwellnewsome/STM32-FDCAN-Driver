@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-static volatile uint32_t tick_ms = 0U;
+#define BOARD_TIMEOUT_LOOPS 10000U
 
 typedef enum{
     BOARD_OK,
@@ -11,10 +11,9 @@ typedef enum{
 }Board_status_t;
 
 void FDCAN_TickInit(void);
-
 void SysTick_Handler(void);
-
 uint32_t FDCAN_GetTick(void);
+Board_status_t Board_ClockInit(void);
 
 
 #endif

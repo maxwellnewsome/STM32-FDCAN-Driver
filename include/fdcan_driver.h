@@ -18,15 +18,15 @@
 Compount literal makes new strcut with these default values each call.
 This struct is for a clock rate of 80MHz
 */
-#define FDCAN_TIME_CONFIG_DEFAULT() {   \ 
-    .nominal_sjw = 32,                  \
-    .nominal_prescaler = 1,             \
-    .nominal_tseg1 = 127,               \
-    .nominal_tseg2 = 32,                \
-    .data_sjw = 8,                      \
-    .data_prescaler = 1,                \
-    .data_tseg1 = 31,                   \
-    .data_tseg2 = 8,                    \
+#define FDCAN_TIME_CONFIG_DEFAULT() {  \
+    .nominal_sjw = 32,                 \
+    .nominal_prescaler = 1,            \
+    .nominal_tseg1 = 127,              \
+    .nominal_tseg2 = 32,               \
+    .data_sjw = 8,                     \
+    .data_prescaler = 1,               \
+    .data_tseg1 = 31,                  \
+    .data_tseg2 = 8,                   \
 }
 
 /* ========================================================================= */
@@ -123,7 +123,7 @@ Fdcan_Status_t FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame);
 */
 
  //use pointer to not copy entire struct :1958
-bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame); //const so that we do not edit what should be sent
+Fdcan_Status_t FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame); //const so that we do not edit what should be sent
 //- DLC should = actual data filled in buffer every time
 
 /* ========================================================================= */
@@ -132,10 +132,7 @@ bool FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame); //const so that we do not edi
 
 uint8_t FDCAN_GetRxErrorCount(void); //read the FDCAN_ERC REC[6:0] and return value. >127 = error passive
 uint8_t FDCAN_GetTxErrorCount(void); //read the FDCAN_ERC TEC[7:0] and return value >127 = error passive > 255 = bus off
-bool FDCAN_ErrorPassive(uint32_t psr); //returns true if error passive mode 
-bool FDCAN_BusOffError(uint32_t psr); //check if bus off occured 
 Fdcan_Status_t FDCAN_TimeoutError(bool want_set); //will return true if too many cycle without setting CCCR INIT bit occurs
-uint8_t FDCAN_GetLastErrorCode(uint32_t psr); //returns error code from LEC
 char* FDCAN_GetLastErrorCodeString(uint8_t error_code); //returns name of error given error code
 Fdcan_Diagnostics_t FDCAN_Diagnostics(void); //returns a struct with all diagnostic information bundled
 
