@@ -7,13 +7,14 @@
 
 typedef enum{
     BOARD_OK,
+    BOARD_TICK_INIT_ERROR,
     BOARD_CLOCK_INIT_ERROR
-}Board_status_t;
+}Board_Status_t;
 
-void FDCAN_TickInit(void);
+Board_Status_t Board_TickInit(void);
 void SysTick_Handler(void);
-uint32_t FDCAN_GetTick(void);
-Board_status_t Board_ClockInit(void);
+uint32_t Board_GetTick(void);
+Board_Status_t Board_ClockInit(void);
 
 
 #endif

@@ -194,10 +194,10 @@ char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
 }
 
 Fdcan_Status_t FDCAN_TimeoutError(bool want_set){
-    uint32_t start_time = FDCAN_GetTick();
+    uint32_t start_time = Board_GetTick();
 
     while((FDCAN1->CCCR & FDCAN_CCCR_INIT) == !want_set){
-        if(FDCAN_GetTick() - start_time >= FDCAN_INIT_TIMEOUT_MS){
+        if(Board_GetTick() - start_time >= FDCAN_INIT_TIMEOUT_MS){
             return FDCAN_TIMEOUT;
         }
     }

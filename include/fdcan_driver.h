@@ -105,7 +105,7 @@ typedef struct {
 /* ========================================================================= */
 
 Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config);
-Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config);
+Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config); //can pass NULL into this to get default values
 
 /* ========================================================================= */
 /* Bus Communication                                                         */

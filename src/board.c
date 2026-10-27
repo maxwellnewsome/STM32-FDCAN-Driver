@@ -3,8 +3,11 @@
 
 static volatile uint32_t tick_ms = 0U;
 
-void Board_TickInit(void){
-    SysTick_Config(SystemCoreClock / 1000U); //SystemCoreClock = 80MHz, 80MHz = 80 million cyc/sec. 80MHz/(1000 interupt/s) = 80000 cycles/interrupt
+Board_Status_t Board_TickInit(void){
+    if(SysTick_Config(SystemCoreClock / 1000U) != 0){ //SystemCoreClock = 80MHz, 80MHz = 80 million cyc/sec. 80MHz/(1000 interupt/s) = 80000 cycles/interrupt
+        return BOARD_CLOCK_INIT_ERROR;
+    }
+    return BOARD_OK;
 }
 
 void SysTick_Handler(void){ //ISR, thus compiler see's it as uncalled, thinking tick_ms won't change. Must be volatile
@@ -15,7 +18,7 @@ uint32_t Board_GetTick(void){
     return tick_ms;
 }
 
-static Board_status_t Timeout(volatile uint32_t *reg_val, uint32_t reg_msk, uint32_t reg_pos, uint32_t ready_val){
+static Board_Status_t Timeout(volatile uint32_t *reg_val, uint32_t reg_msk, uint32_t reg_pos, uint32_t ready_val){
     uint32_t timeout = 0;
     while(((*reg_val & reg_msk) >> reg_pos) != ready_val){ //wait until PLLRDY is cleared
         if(timeout++ >= BOARD_TIMEOUT_LOOPS) {
@@ -25,7 +28,7 @@ static Board_status_t Timeout(volatile uint32_t *reg_val, uint32_t reg_msk, uint
     return BOARD_OK;
 }
 
-Board_status_t Board_ClockInit(){
+Board_Status_t Board_ClockInit(){
     RCC->CR |= RCC_CR_HSEON; //turn HSE clock on
     RCC->APB1ENR1 |= RCC_APB1ENR1_FDCANEN; //set FDCAN clock to ON //2 delay cycles will occur before anyone accesses an FDCAN reg
     RCC->CCIPR = (RCC->CCIPR & ~RCC_CCIPR_FDCANSEL) | (0x1U << RCC_CCIPR_FDCANSEL_Pos); //set FDCAN's clock to be "Q" clock of the PLL.
