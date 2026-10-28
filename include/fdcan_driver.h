@@ -19,14 +19,14 @@ Compount literal makes new strcut with these default values each call.
 This struct is for a clock rate of 80MHz
 */
 #define FDCAN_TIME_CONFIG_DEFAULT() {  \
-    .nominal_sjw = 32,                 \
-    .nominal_prescaler = 1,            \
-    .nominal_tseg1 = 127,              \
-    .nominal_tseg2 = 32,               \
-    .data_sjw = 8,                     \
-    .data_prescaler = 1,               \
-    .data_tseg1 = 31,                  \
-    .data_tseg2 = 8,                   \
+    .nominal_sjw = 32U,                 \
+    .nominal_prescaler = 1U,            \
+    .nominal_tseg1 = 127U,              \
+    .nominal_tseg2 = 32U,               \
+    .data_sjw = 8U,                     \
+    .data_prescaler = 1U,               \
+    .data_tseg1 = 31U,                  \
+    .data_tseg2 = 8U,                   \
 }
 
 /* ========================================================================= */
@@ -80,7 +80,7 @@ typedef struct {
 
 typedef struct {
     uint32_t id; //ext id = 29 bit
-    uint32_t flags;
+    uint32_t flags; //do not fill for transmit
     uint8_t len; //len = max 64 dec, 8 bits = 256 dec
     uint8_t data[64]; //one slot in array =  1 byte = 8 bits
 } Fdcan_Frame_t;
