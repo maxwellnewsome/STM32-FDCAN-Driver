@@ -16,8 +16,8 @@ static bool FDCAN_ErrorPassive(uint32_t psr){
     return ((psr & FDCAN_PSR_EP) >> FDCAN_PSR_EP_Pos) & 0x1U;
 }
 
-static uint8_t FDCAN_GetLastErrorCode(uint32_t psr){
-    return (psr & FDCAN_PSR_LEC) >> FDCAN_PSR_LEC_Pos;
+static uint8_t FDCAN_GetLastDataErrorCode(uint32_t psr){
+    return (psr & FDCAN_PSR_DLEC) >> FDCAN_PSR_DLEC_Pos;
 }
 
 static bool in_range(uint32_t value, uint32_t max, uint32_t min){
@@ -173,13 +173,13 @@ Fdcan_Diagnostics_t FDCAN_Diagnostics(){
     Fdcan_Diagnostics_t fdcan_diagnostics  = {
         FDCAN_ErrorPassive(current_psr),
         FDCAN_BusOffError(current_psr),
-        FDCAN_GetLastErrorCode(current_psr)
+        FDCAN_GetLastDataErrorCode(current_psr)
     };
 
     return fdcan_diagnostics;
 }
 
-char* FDCAN_GetLastErrorCodeString(uint8_t error_code){
+char* FDCAN_GetLastDataErrorCodeString(uint8_t error_code){
     switch(error_code) {
         case 0b000 : return "No error";
         case 0b001 : return "Stuff error";
@@ -247,7 +247,7 @@ Fdcan_Status_t FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
         volatile uint32_t *word_data_address = put_address + 2U;
 
         uint8_t rtr = 0x0U;
-        uint8_t xtd = 0x0U; //dont need more
+        uint8_t xtd = 0x0U; //dont need more for now
         uint32_t esi = 0x0U; //hardware writes to this based on error passive flag
         uint32_t brs = 0x1U;
         uint32_t fdf = 0x1U;

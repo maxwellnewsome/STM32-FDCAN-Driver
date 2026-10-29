@@ -133,7 +133,7 @@ Fdcan_Status_t FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame); //const so that we 
 uint8_t FDCAN_GetRxErrorCount(void); //read the FDCAN_ERC REC[6:0] and return value. >127 = error passive
 uint8_t FDCAN_GetTxErrorCount(void); //read the FDCAN_ERC TEC[7:0] and return value >127 = error passive > 255 = bus off
 Fdcan_Status_t FDCAN_TimeoutError(bool want_set); //will return true if too many cycle without setting CCCR INIT bit occurs
-char* FDCAN_GetLastErrorCodeString(uint8_t error_code); //returns name of error given error code
+char* FDCAN_GetLastDataErrorCodeString(uint8_t error_code); //returns name of error given error code
 Fdcan_Diagnostics_t FDCAN_Diagnostics(void); //returns a struct with all diagnostic information bundled
 
 /* ========================================================================= */
