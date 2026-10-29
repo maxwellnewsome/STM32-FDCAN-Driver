@@ -8,7 +8,7 @@ void tearDown(void) {}
 
 static uint8_t expected_length(uint8_t len){
     uint8_t expected_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
-    for(uint8_t i = 0; i < 64U; i++){
+    for(uint8_t i = 0; i < 16U; i++){
         if(expected_length[i] >= len){
             return expected_length[i];
         }
@@ -16,7 +16,12 @@ static uint8_t expected_length(uint8_t len){
     return 65U; //if length > 64, invalid param
 }
 
-static void fdcan_timeout(void){
+static void fdcan_init_timeout(void){
+    uint32_t start = Board_GetTick();
+    while(Board_GetTick() - start < 2000U) {}
+}
+
+static void fdcan_send_and_recieve_timeout(void){
     uint32_t start = Board_GetTick();
     while(Board_GetTick() - start < 10U) {}
 }
@@ -87,12 +92,12 @@ void test_all_acceptable_dlc(void){
         uint8_t expected_len = expected_length(tx_frame.len);
         TEST_ASSERT_LESS_THAN_UINT8(65U, expected_len);
 
-        FDCAN_SendTxMessage(&tx_frame);
+        TEST_ASSERT_EQUAL(FDCAN_OK, FDCAN_SendTxMessage(&tx_frame));
 
-        fdcan_timeout();
+        fdcan_send_and_recieve_timeout();
         
         Fdcan_Frame_t rx_frame = {0};
-        FDCAN_ReadRxMessage(&rx_frame);
+        TEST_ASSERT_EQUAL(FDCAN_OK, FDCAN_ReadRxMessage(&rx_frame));
 
         char msg[16];
         snprintf(msg, sizeof(msg), "len = %u", (unsigned)i);
@@ -122,12 +127,6 @@ void test_diagnostics_struct_error_code_for_0(void){
     TEST_ASSERT_EQUAL(0U, diagnostics.last_error_code);
 }
 
-void test_fdcan_rx_fifo_is_empty_path(void){
-    Fdcan_Frame_t rx_frame = {0};
-
-    TEST_ASSERT_EQUAL(FDCAN_RX_FIFO_EMPTY, FDCAN_ReadRxMessage(&rx_frame));
-}
-
 void test_valid_id_edges(void){
     uint32_t ids[2] = {0x000U, 0x7FFU};
 
@@ -136,10 +135,11 @@ void test_valid_id_edges(void){
         tx_frame.id = ids[i];
         TEST_ASSERT_EQUAL(FDCAN_OK, FDCAN_SendTxMessage(&tx_frame));
 
-        fdcan_timeout();
+        fdcan_send_and_recieve_timeout();
 
         Fdcan_Frame_t rx_frame = {0};
         TEST_ASSERT_EQUAL(FDCAN_OK, FDCAN_ReadRxMessage(&rx_frame));
+        TEST_ASSERT_EQUAL_HEX32(tx_frame.id, rx_frame.id);
     }
 }
 
@@ -147,7 +147,7 @@ int main(void){
     Board_Status_t board_clock_init_status = Board_ClockInit();
     Board_Status_t board_tick_init_status = Board_TickInit();
 
-    fdcan_timeout();   //give PlatformIO time to open the serial port 
+    fdcan_init_timeout();   //give PlatformIO time to open the serial port 
 
     UNITY_BEGIN();
     RUN_TEST(test_init_succeeds);
@@ -157,7 +157,6 @@ int main(void){
     RUN_TEST(test_send_rejects_len_over_64);
     RUN_TEST(test_send_rejects_ID_over_0x7FF);
     RUN_TEST(test_diagnostics_struct_error_code_for_0);
-    RUN_TEST(test_fdcan_rx_fifo_is_empty_path);
     RUN_TEST(test_returns_rx_fifo_empty);
     RUN_TEST(test_valid_id_edges);
     UNITY_END();
