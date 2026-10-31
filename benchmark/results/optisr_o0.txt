@@ -1,0 +1,18 @@
+#BEGIN optisr_o0 SystemCoreClock=80000000
+#INIT status=0 cycles=1225 overhead=18
+diag: tec=0 rec=0 ep=0 bo=0 lec=7 (No change)
+#SENDREAD len,send_min,send_med,send_max,read_min,read_med,read_max,readempty_min,readempty_med,readempty_max,errors
+0,278,278,278,224,226,226,56,56,56,0
+1,313,313,313,258,260,604,56,56,56,0
+8,346,346,346,294,296,674,56,56,56,0
+12,380,380,380,329,331,743,56,56,56,0
+13,415,415,415,364,366,814,56,56,56,0
+32,550,550,550,504,506,1087,56,56,56,0
+63,823,823,823,784,786,1640,56,56,56,0
+64,822,822,822,784,786,1640,56,56,56,0
+#BURST sent=6 received=6 bad=0
+#ISR len,enter_min,enter_med,enter_max,ready_min,ready_med,ready_max,isrbody_min,isrbody_med,isrbody_max,total_min,total_med,total_max,errors
+8,64,64,64,354,354,354,272,272,272,436,436,436,0
+64,64,64,64,830,830,830,748,748,748,912,912,912,0
+diag: tec=0 rec=0 ep=0 bo=0 lec=0 (No error)
+#END

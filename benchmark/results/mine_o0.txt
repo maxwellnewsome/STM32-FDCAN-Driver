@@ -1,0 +1,15 @@
+#BEGIN mine_o0 SystemCoreClock=80000000
+#INIT status=0 cycles=1399 overhead=18
+diag: tec=0 rec=0 ep=0 bo=0 lec=7 (No change)
+#SENDREAD len,send_min,send_med,send_max,read_min,read_med,read_max,readempty_min,readempty_med,readempty_max,errors
+0,266,266,266,184,184,184,50,50,50,0
+1,519,519,519,223,223,223,50,50,50,0
+8,1062,1062,1062,496,496,496,50,50,50,0
+12,1369,1369,1369,652,652,652,50,50,50,0
+13,1610,1610,1610,808,808,808,50,50,50,0
+32,2876,2876,2876,1432,1432,1432,50,50,50,0
+63,5142,5142,5142,2680,2680,2680,50,50,50,0
+64,5164,5164,5164,2680,2680,2680,50,50,50,0
+#BURST sent=6 received=3 bad=0
+diag: tec=0 rec=0 ep=0 bo=0 lec=0 (No error)
+#END
