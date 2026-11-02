@@ -16,19 +16,13 @@ int main(void){
     
     Fdcan_Status_t fdcan_status = FDCAN_Init(&config);
 
-    Fdcan_Frame_t tx_frame = {0};
-
-    const char *msg = "Hello, World";
-    size_t len = strlen(msg);
-    memcpy(tx_frame.data, msg, len);
-
-    tx_frame.id = 0x1U;
-    tx_frame.len = (uint8_t)len;
-
-    Fdcan_Status_t tx_status = FDCAN_SendTxMessage(&tx_frame);
-    
-    Fdcan_Frame_t rx_frame = {0};
-    Fdcan_Status_t rx_status = FDCAN_ReadRxMessage(&rx_frame);
-
-    while(1);
+    while(1){
+        Fdcan_Frame_t rx_frame = {0};
+        Fdcan_Status_t rx_status = FDCAN_ReadRxMessage(&rx_frame);
+        if(rx_status != FDCAN_OK) continue;
+        else {
+            Fdcan_Frame_t tx_frame = rx_frame;
+            Fdcan_Status_t tx_status = FDCAN_SendTxMessage(&tx_frame);
+        }
+    }
 }
