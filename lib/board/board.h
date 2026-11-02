@@ -15,6 +15,7 @@ Board_Status_t Board_TickInit(void);
 void SysTick_Handler(void);
 uint32_t Board_GetTick(void);
 Board_Status_t Board_ClockInit(void);
+void FDCAN_PinInit(void);
 
 
 #endif

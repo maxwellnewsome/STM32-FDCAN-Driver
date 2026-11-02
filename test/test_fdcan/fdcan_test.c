@@ -33,7 +33,7 @@ static void fdcan_send_and_recieve_timeout(void){
 void test_init_succeeds(void){
 
     Fdcan_Config_t config = {0};
-    config.fdcan_mode = FDCAN_MODE_INTERNAL_LOOPBACK;
+    config.fdcan_mode = FDCAN_MODE_EXTERNAL_LOOPBACK;
     config.fdcan_rx_fifo_mode = FDCAN_FIFO_MODE_BLOCKING;
     config.fdcan_time_config = NULL;
     

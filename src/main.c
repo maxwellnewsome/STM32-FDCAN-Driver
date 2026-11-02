@@ -15,6 +15,8 @@ int main(void){
     config.fdcan_time_config = NULL;
     
     Fdcan_Status_t fdcan_status = FDCAN_Init(&config);
+    FDCAN_PinInit();
+    
 
     while(1){
         Fdcan_Frame_t rx_frame = {0};

@@ -70,3 +70,12 @@ Board_Status_t Board_ClockInit(){
     SystemCoreClockUpdate();
     return BOARD_OK;
 }
+
+void FDCAN_PinInit(void){
+    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN;                              // turn on port B's clock
+    (void)RCC->AHB2ENR;                                               // wait for right back (small delay)
+
+    GPIOB->AFR[1] = (GPIOB->AFR[1] & ~(0xFFU)) | (0x9U << 0) | (0x9U << 4);   // choose AF9 (FDCAN1) for PB8 and PB9
+    GPIOB->OSPEEDR |= (0x3U << 16) | (0x3U << 18);                    //choose speed "very high"
+    GPIOB->MODER = (GPIOB->MODER & ~(0xFU << 16)) | (0xAU << 16);     // turn on alternating mode (must choose mode = FDCAN1 before setting alternating mode)
+}
