@@ -147,7 +147,7 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config){
     FDCAN1->DBTP |= ((time_config->data_tseg1 - 1U) & 0x1FU) << 8;
 
     FDCAN1->DBTP &= ~FDCAN_DBTP_DTSEG2;
-    FDCAN1->DBTP |= ((time_config->data_tseg2 - 1U) & 0xF) << 4;
+    FDCAN1->DBTP |= ((time_config->data_tseg2 - 1U) & 0xFU) << 4;
 
     FDCAN1->DBTP &= ~FDCAN_DBTP_DSJW;
     FDCAN1->DBTP |= ((time_config->data_sjw - 1U) & 0xFU);

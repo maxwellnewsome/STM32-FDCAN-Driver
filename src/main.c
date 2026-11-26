@@ -3,6 +3,7 @@
 #include "board.h"
 #include "stddef.h"
 #include "string.h"
+#include "stm32g474xx.h"
 
 
 int main(void){
@@ -15,16 +16,25 @@ int main(void){
     config.fdcan_time_config = NULL;
     
     Fdcan_Status_t fdcan_status = FDCAN_Init(&config);
-    FDCAN_PinInit();
-    
 
-    while(1){
-        Fdcan_Frame_t rx_frame = {0};
+    //////Fdcan clock speed test
+
+    /*FDCAN_PinInit();
+    Debug_UartInit(115200U);
+
+    for (;;) {
+        while (!(LPUART1->ISR & USART_ISR_TXE_TXFNF)) { }
+        LPUART1->TDR = 'U';
+    }*/
+    
+    //Sending messages for unity tests
+    /*while(1){
+        /*Fdcan_Frame_t rx_frame = {0};
         Fdcan_Status_t rx_status = FDCAN_ReadRxMessage(&rx_frame);
         if(rx_status != FDCAN_OK) continue;
         else {
             Fdcan_Frame_t tx_frame = rx_frame;
             Fdcan_Status_t tx_status = FDCAN_SendTxMessage(&tx_frame);
         }
-    }
+    }*/
 }

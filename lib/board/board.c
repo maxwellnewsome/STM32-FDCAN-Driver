@@ -79,3 +79,17 @@ void FDCAN_PinInit(void){
     GPIOB->OSPEEDR |= (0x3U << 16) | (0x3U << 18);                    //choose speed "very high"
     GPIOB->MODER = (GPIOB->MODER & ~(0xFU << 16)) | (0xAU << 16);     // turn on alternating mode (must choose mode = FDCAN1 before setting alternating mode)
 }
+
+void Debug_UartInit(uint32_t baud){
+    RCC->AHB2ENR  |= RCC_AHB2ENR_GPIOAEN;        // GPIOA clock (PA2)
+    RCC->APB1ENR2 |= RCC_APB1ENR2_LPUART1EN;     // LPUART1 clock (source = PCLK1 by default)
+    (void)RCC->APB1ENR2;                         // read back: small delay after clock enable
+
+    // PA2 -> AF12 (LPUART1_TX)
+    GPIOA->AFR[0] = (GPIOA->AFR[0] & ~(0xFU << 8)) | (12U << 8);
+    GPIOA->MODER  = (GPIOA->MODER  & ~(0x3U << 4)) | (0x2U << 4);
+
+    // BRR from the clock the firmware BELIEVES it has, same as HAL would do
+    LPUART1->BRR = (uint32_t)((256ULL * SystemCoreClock + baud / 2U) / baud);
+    LPUART1->CR1 = USART_CR1_TE | USART_CR1_UE;  // transmitter on, UART on
+}

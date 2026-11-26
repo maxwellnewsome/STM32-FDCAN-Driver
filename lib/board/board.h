@@ -16,6 +16,7 @@ void SysTick_Handler(void);
 uint32_t Board_GetTick(void);
 Board_Status_t Board_ClockInit(void);
 void FDCAN_PinInit(void);
+void Debug_UartInit(uint32_t baud);
 
 
 #endif
