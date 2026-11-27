@@ -73,7 +73,7 @@ typedef struct {
 
 } Fdcan_Time_Config_t;
 typedef struct {
-    Fdcan_Operation_Mode_t fdcan_mode; //defualt normal
+    Fdcan_Operation_Mode_t fdcan_mode; //default normal
     Fdcan_Rx_Fifo_Mode_t fdcan_rx_fifo_mode; //default blocking
     Fdcan_Time_Config_t *fdcan_time_config;
 } Fdcan_Config_t;
