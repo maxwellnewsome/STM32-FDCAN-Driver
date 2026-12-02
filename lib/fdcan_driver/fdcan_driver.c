@@ -294,7 +294,7 @@ I want to write one word at a time. If the word is will not be complete because 
     next, i writes bytes 24,25,26,27
     if len = 25, i will cause a write of 2 garbage bits
 */
-        bool need_padding = false;
+        /*bool need_padding = false;
 
         for(uint8_t i = 0; i < dlc_length; i += 4U){ //write one word at a time
             uint32_t word_data = 0U;
@@ -312,7 +312,36 @@ I want to write one word at a time. If the word is will not be complete because 
 
             *(word_data_address + word_data_offset) = word_data;
             word_data_offset++;
+        }/**/
+
+        uint8_t complete_words = (uint8_t)tx_frame->len / 4;
+        uint8_t bytes_in_incomplete_word = tx_frame->len % 4;
+
+        for(int i = 0; i < complete_words; i++){
+            *word_data_address = (uint32_t)(tx_frame->data[i*4]) |
+                                (uint32_t)(tx_frame->data[i*4 + 1U]) << 8U |
+                                (uint32_t)(tx_frame->data[i*4 + 2U]) << 16U|
+                                (uint32_t)(tx_frame->data[i*4 + 3U]) << 24U;
+            word_data_address++;
         }
+       
+        if(bytes_in_incomplete_word > 0){
+            uint8_t *b = &tx_frame->data[complete_words*4];
+            uint32_t word = 0U;
+            for(int i = 0; i < bytes_in_incomplete_word; i++){
+                word |= (uint32_t)(b[i]) << i*8U;
+            }
+            *word_data_address = word;
+            word_data_address++;
+        }
+
+        uint8_t remaining_words = (dlc_length / 4) - complete_words - ((bytes_in_incomplete_word > 0) ? 1 : 0);
+
+        for(int i = 0; i < remaining_words; i++){
+            *word_data_address = 0U;
+            word_data_address++;
+        }
+
 
         FDCAN1->TXBAR = 0x1U << put_index; //setting the txbar bar bit where the index of bit set = put_index
 

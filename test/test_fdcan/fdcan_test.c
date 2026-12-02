@@ -86,8 +86,10 @@ void test_returns_rx_fifo_empty(void){
 }
 
 void test_all_acceptable_dlc(void){
+    Fdcan_Frame_t tx_frame = {0};
+    for(int i = 0; i < 64; i++) tx_frame.data[i] = i;
+
     for(uint8_t i = 0; i < 65U; i++){
-        Fdcan_Frame_t tx_frame = {0};
         tx_frame.len = i;
         uint8_t expected_len = expected_length(tx_frame.len);
         TEST_ASSERT_LESS_THAN_UINT8(65U, expected_len);
@@ -98,6 +100,9 @@ void test_all_acceptable_dlc(void){
         
         Fdcan_Frame_t rx_frame = {0};
         TEST_ASSERT_EQUAL(FDCAN_OK, FDCAN_ReadRxMessage(&rx_frame));
+        for(int n = i; n < expected_len; n++){
+            TEST_ASSERT_EQUAL(0U, rx_frame.data[n]);
+        }
 
         char msg[16];
         snprintf(msg, sizeof(msg), "len = %u", (unsigned)i);
