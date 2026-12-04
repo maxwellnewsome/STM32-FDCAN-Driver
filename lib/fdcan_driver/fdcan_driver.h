@@ -18,6 +18,14 @@
 Compount literal makes new strcut with these default values each call.
 This struct is for a clock rate of 80MHz
 */
+/*
+Interrupt-driven receive: the FDCAN1_IT0 ISR drains the 3 deep hardware Rx FIFO 0 into a RAM ring of
+FDCAN_RX_RING_SIZE frames, and FDCAN_ReadRxMessage reads from that ring instead of the peripheral.
+*/
+#ifndef FDCAN_RX_RING_SIZE
+#define FDCAN_RX_RING_SIZE 8U //must be a power of 2 (index uses & (SIZE - 1))
+#endif
+
 #define FDCAN_TIME_CONFIG_DEFAULT() {  \
     .nominal_sjw = 32U,                 \
     .nominal_prescaler = 1U,            \
@@ -117,6 +125,7 @@ Fdcan_Status_t FDCAN_Time_Init(Fdcan_Time_Config_t *time_config); //can pass NUL
     from index 0 to 2.
 */
 Fdcan_Status_t FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame);
+uint32_t FDCAN_GetRxOverflowCount(void); //frames dropped because the RAM ring was full
 
 /*
     Configure with BRSE, FDOE, FDF, BRS = 1, for CANFD with bit rate switching

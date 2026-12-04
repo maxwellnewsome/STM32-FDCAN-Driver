@@ -4,6 +4,17 @@
 
 static bool initialized = false;
 
+/*
+Interrupt-driven receive state. The ISR (producer) copies raw Rx FIFO 0 elements into this ring,
+FDCAN_ReadRxMessage (consumer) decodes them out. Single producer / single consumer, so no locking:
+only the ISR writes rx_head, only FDCAN_ReadRxMessage writes rx_tail.
+*/
+static uint32_t rx_ring[FDCAN_RX_RING_SIZE][FDCAN_ELEMENT_SIZE / 4U]; //raw 72 byte elements, word aligned
+static volatile uint32_t rx_head = 0U;      //free-running, written by the ISR only
+static volatile uint32_t rx_tail = 0U;      //free-running, written by FDCAN_ReadRxMessage only
+static volatile uint32_t rx_overflow = 0U;  //frames dropped because the ring was full
+static const uint8_t rx_dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
+
 /* ========================================================================= */
 /* Helpers                                                                   */
 /* ========================================================================= */
@@ -79,6 +90,14 @@ Fdcan_Status_t FDCAN_Init(Fdcan_Config_t *config){
     FDCAN1->TSCC &= ~FDCAN_TSCC_TSS; //clear timestamp generation bit (for now)
     FDCAN1->TOCC &= ~FDCAN_TOCC_ETOC; //clear ETOC (time counter enable bit)
     FDCAN1->TXBC |= FDCAN_TXBC_TFQM; //setting Tx queue mode instead of TX FIFO mode. Reads ID's
+
+    rx_head = 0U;
+    rx_tail = 0U;
+    rx_overflow = 0U;
+    FDCAN1->IR = FDCAN_IR_RF0N;          //clear any stale "new message" flag
+    FDCAN1->IE |= FDCAN_IE_RF0NE;        //interrupt on new message in Rx FIFO 0
+    FDCAN1->ILE |= FDCAN_ILE_EINT0;      //enable interrupt line 0 (Rx FIFO 0 group is on line 0 after reset, ILS = 0)
+    NVIC_EnableIRQ(FDCAN1_IT0_IRQn);
 
     FDCAN1->CCCR &= ~FDCAN_CCCR_INIT; 
     fdcan_status = FDCAN_TimeoutError(false);
@@ -204,38 +223,93 @@ Fdcan_Status_t FDCAN_TimeoutError(bool want_set){
     return FDCAN_OK;
 }
 
-Fdcan_Status_t FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
-    if((FDCAN1->RXF0S & FDCAN_RXF0S_F0FL) != 0U){ //rx fifo 0 status register, making sure Rx FIFO 0 is not empty
-        uint8_t get_index = (uint8_t)((FDCAN1->RXF0S & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos);  //RXF0S = Rx FIFO 0 status reg. FOGI = get index. Shift 8 bits right 
-        const volatile uint32_t *rx_element = (const uint32_t*)(RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE); 
-        
-        /*an rx element is made up of 8 bytes of header information and 64 bytes of actual data*/
-        const uint32_t word0 = *rx_element; 
-        const uint32_t word1 = *(rx_element + 1U);
-        volatile const uint8_t *data_bytes = (const volatile uint8_t*)(rx_element + 2U);
-        
-        uint8_t xtd = (word0 >> 30) & 0x1U;
-        rx_frame->id = xtd ? word0 & 0x1FFFFFFFU : (word0 >> 18) & 0x7FFU; //29 bit id : 11 bit id
+/*
+Decodes one raw Rx element (8 byte header + payload, copied into the RAM ring by the ISR) into rx_frame.
+*/
+static void FDCAN_CopyRxElement(const volatile uint32_t *rx_element, Fdcan_Frame_t *rx_frame){
+    /*an rx element is made up of 8 bytes of header information and 64 bytes of actual data*/
+    const uint32_t word0 = *rx_element; 
+    const uint32_t word1 = *(rx_element + 1U);
+    volatile const uint8_t *data_bytes = (const volatile uint8_t*)(rx_element + 2U);
+    
+    uint8_t xtd = (word0 >> 30) & 0x1U;
+    rx_frame->id = xtd ? word0 & 0x1FFFFFFFU : (word0 >> 18) & 0x7FFU; //29 bit id : 11 bit id
 
-        uint32_t flags0 = (word0 >> 29U) & 0x7U;
+    uint32_t flags0 = (word0 >> 29U) & 0x7U;
 
-        uint32_t flags1 = (((word1 >> 20U) & 0x3U) | ((word1 >> 29U) & 0x4U));
-        rx_frame->flags = flags0 | (flags1 << 3U);
-        
-        uint8_t dlc = (word1 >> 16U) & 0xFU;
-        static const uint8_t dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
-        rx_frame->len = dlc_to_length[dlc];
+    uint32_t flags1 = (((word1 >> 20U) & 0x3U) | ((word1 >> 29U) & 0x4U));
+    rx_frame->flags = flags0 | (flags1 << 3U);
+    
+    uint8_t dlc = (word1 >> 16U) & 0xFU;
+    static const uint8_t dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
+    rx_frame->len = dlc_to_length[dlc];
 
-        for(uint32_t i = 0; i < rx_frame->len; i++){ //transfer data in bytes into data buffer one byte at a time
-            rx_frame->data[i] = *(data_bytes + i);
+    uint32_t complete_words = (uint32_t)(rx_frame->len / 4);
+    uint32_t remaining_bytes = rx_frame->len % 4U;
+
+    for(uint32_t i = 0; i < complete_words; i++){ //transfer data in bytes into data buffer one word at a time
+        __UNALIGNED_UINT32_WRITE(&rx_frame->data[i * 4U], *(uint32_t*)data_bytes);
+        data_bytes += 4;
+    }
+
+    if(remaining_bytes > 0){
+        uint8_t *b = &rx_frame->data[complete_words * 4U];
+        for(uint32_t i = 0; i < remaining_bytes; i++){
+            b[i] = *data_bytes;
+            data_bytes++;
+        }
+        complete_words++;
+    }
+}
+
+/*
+Rx FIFO 0 "new message" ISR. Drains every element in the 3 deep hardware FIFO into the RAM ring, so a
+slow main loop no longer loses frames once 3 are waiting. Must be named exactly this to replace the weak
+handler in the startup file's vector table.
+*/
+void FDCAN1_IT0_IRQHandler(void){
+    FDCAN1->IR = FDCAN_IR_RF0N; //clear first: a frame landing during the drain sets it again and re-triggers the ISR
+
+    uint32_t rxf0s;
+    while(((rxf0s = FDCAN1->RXF0S) & FDCAN_RXF0S_F0FL) != 0U){
+        uint32_t get_index = (rxf0s & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos;
+        uint32_t head = rx_head;
+
+        if(head - rx_tail < FDCAN_RX_RING_SIZE){ //free-running indexes: difference = frames currently stored
+            const volatile uint32_t *rx_element = (const volatile uint32_t*)(RX_FIFO_START_ADDRESS + get_index * FDCAN_ELEMENT_SIZE);
+            uint32_t *slot = rx_ring[head & (FDCAN_RX_RING_SIZE - 1U)]; //power of 2 size: & is a fast modulo
+            uint32_t word1 = rx_element[1];
+            uint32_t n_words = 2U + (((uint32_t)rx_dlc_to_length[(word1 >> 16U) & 0xFU] + 3U) / 4U); //header + payload only
+
+            slot[0] = rx_element[0];
+            slot[1] = word1;
+            for(uint32_t i = 2U; i < n_words; i++){
+                slot[i] = rx_element[i];
+            }
+            rx_head = head + 1U; //publish the slot only after it is fully written
+        }
+        else{
+            rx_overflow++;
         }
 
-        FDCAN1->RXF0A = (uint32_t)get_index; //acknowledge that a value was read from RX FIFO 0
-        return FDCAN_OK;
+        FDCAN1->RXF0A = get_index; //acknowledge: frees the hardware FIFO slot
     }
-    else{
+}
+
+Fdcan_Status_t FDCAN_ReadRxMessage(Fdcan_Frame_t *rx_frame){
+    uint32_t tail = rx_tail;
+    if(tail == rx_head){
         return FDCAN_RX_FIFO_EMPTY;
     }
+
+    FDCAN_CopyRxElement(rx_ring[tail & (FDCAN_RX_RING_SIZE - 1U)], rx_frame); //same decode as polling, from RAM instead of the peripheral bus
+
+    rx_tail = tail + 1U; //release the slot only after it was copied out
+    return FDCAN_OK;
+}
+
+uint32_t FDCAN_GetRxOverflowCount(void){
+    return rx_overflow;
 }
 
 Fdcan_Status_t FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
@@ -253,19 +327,24 @@ Fdcan_Status_t FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
         uint32_t fdf = 0x1U;
         uint32_t efc = 0x1U; 
 
-        uint8_t dlc = 0U;
-
         if(tx_frame->len > 64U){
             return FDCAN_INVALID_PARAM;
         }
+        static const uint8_t length_to_dlc[65] = {
+            0, 1, 2, 3, 4, 5, 6, 7, 8,                          /* len 0..8   */
+            9, 9, 9, 9,                                         /* len 9..12  -> 12 B */
+            10, 10, 10, 10,                                     /* len 13..16 -> 16 B */
+            11, 11, 11, 11,                                     /* len 17..20 -> 20 B */
+            12, 12, 12, 12,                                     /* len 21..24 -> 24 B */
+            13, 13, 13, 13, 13, 13, 13, 13,                     /* len 25..32 -> 32 B */
+            14, 14, 14, 14, 14, 14, 14, 14,
+            14, 14, 14, 14, 14, 14, 14, 14,                     /* len 33..48 -> 48 B */
+            15, 15, 15, 15, 15, 15, 15, 15,
+            15, 15, 15, 15, 15, 15, 15, 15                      /* len 49..64 -> 64 B */
+        };
+
+        uint8_t dlc = length_to_dlc[tx_frame->len];
         static const uint8_t dlc_to_length[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
-        
-        for(uint8_t i = 0; i < 16U; i++){
-            if(dlc_to_length[i] >= tx_frame->len){
-                dlc = i;
-                break;
-            }
-        }
         uint8_t dlc_length = dlc_to_length[dlc];
 
         if(!xtd && (tx_frame->id > 0x7FFU)){
@@ -285,43 +364,12 @@ Fdcan_Status_t FDCAN_SendTxMessage(Fdcan_Frame_t *tx_frame){
         *word0_address = word0;
         *word1_address = word1;
         uint32_t word_data_offset = 0U;
-/*
-I want to write one word at a time. If the word is will not be complete because there is not real info left (partially empty data slots) i need to pad with 0.
-
-    len = 26
-    last_byte = 26-1 = 25
-    i= 24
-    next, i writes bytes 24,25,26,27
-    if len = 25, i will cause a write of 2 garbage bits
-*/
-        /*bool need_padding = false;
-
-        for(uint8_t i = 0; i < dlc_length; i += 4U){ //write one word at a time
-            uint32_t word_data = 0U;
-
-            if(!need_padding){
-                for(uint8_t n = 0; n < 4; n++){
-                    if(i + n >= tx_frame->len){ //i + n smaller than dlc_length but equal to tx_frame->len, therefore it has written the last real byte and must start padding
-                        need_padding = true;
-                    }
-                    if(!need_padding){
-                        word_data |= (uint32_t)tx_frame->data[i + n] << n*8U;
-                    }
-                }
-            }
-
-            *(word_data_address + word_data_offset) = word_data;
-            word_data_offset++;
-        }/**/
 
         uint8_t complete_words = (uint8_t)tx_frame->len / 4;
         uint8_t bytes_in_incomplete_word = tx_frame->len % 4;
 
         for(int i = 0; i < complete_words; i++){
-            *word_data_address = (uint32_t)(tx_frame->data[i*4]) |
-                                (uint32_t)(tx_frame->data[i*4 + 1U]) << 8U |
-                                (uint32_t)(tx_frame->data[i*4 + 2U]) << 16U|
-                                (uint32_t)(tx_frame->data[i*4 + 3U]) << 24U;
+            *word_data_address = __UNALIGNED_UINT32_READ(&tx_frame->data[i * 4U]);
             word_data_address++;
         }
        
@@ -335,7 +383,7 @@ I want to write one word at a time. If the word is will not be complete because 
             word_data_address++;
         }
 
-        uint8_t remaining_words = (dlc_length / 4) - complete_words - ((bytes_in_incomplete_word > 0) ? 1 : 0);
+        uint8_t remaining_words = ((dlc_length + 3U) / 4) - complete_words - ((bytes_in_incomplete_word > 0) ? 1 : 0);
 
         for(int i = 0; i < remaining_words; i++){
             *word_data_address = 0U;

@@ -1,7 +1,14 @@
 #include "hal_adapter.h"
 #include "stm32g4xx.h"
+#include "board.h"
 
 static FDCAN_HandleTypeDef hal_handle;
+
+/* HAL_Init() is never called, so HAL's own tick never advances and its timeouts can't fire.
+   Point HAL at the board's 1 ms tick so a stuck HAL call returns an error instead of hanging. */
+uint32_t HAL_GetTick(void){
+    return Board_GetTick();
+}
 
 uint8_t HALAdapter_Init(){
     FDCAN_InitTypeDef hal_Init = {
@@ -23,6 +30,11 @@ uint8_t HALAdapter_Init(){
         .TransmitPause = DISABLE,
         .TxFifoQueueMode = FDCAN_TX_QUEUE_OPERATION
     };
+
+    /* My driver's Rx FIFO 0 interrupt is still enabled from FDCAN_Init and would steal HAL's
+       received frames. HAL is polled here, so turn that interrupt line off first. */
+    NVIC_DisableIRQ(FDCAN1_IT0_IRQn);
+    FDCAN1->IE &= ~FDCAN_IE_RF0NE;
 
     hal_handle.Instance = FDCAN1;
     hal_handle.Init = hal_Init;
@@ -66,4 +78,18 @@ void HALAdapter_DrainRx(void){
     while (HAL_FDCAN_GetRxFifoFillLevel(&hal_handle, FDCAN_RX_FIFO0) > 0U){
         HAL_FDCAN_GetRxMessage(&hal_handle, FDCAN_RX_FIFO0, &rx_header, rx_data);
     }
+}
+
+uint8_t HALAdapter_ReceiveMessage(uint8_t expected_len, uint32_t *cycles){
+    FDCAN_RxHeaderTypeDef hal_rxHeader;
+    static uint8_t rx_data[64];
+
+    uint32_t t0 = DWT->CYCCNT;
+    HAL_StatusTypeDef receive_status = HAL_FDCAN_GetRxMessage(&hal_handle, FDCAN_RX_FIFO0, &hal_rxHeader, rx_data);
+    *cycles = DWT->CYCCNT - t0;
+
+    if(receive_status != HAL_OK) return 1U;
+
+    uint32_t expected_dlc = (expected_len == 64U) ? FDCAN_DLC_BYTES_64 : FDCAN_DLC_BYTES_8;
+    return (hal_rxHeader.DataLength == expected_dlc) ? 0U : 2U;
 }
