@@ -1,8 +1,0 @@
-#BEGIN halisr_o0 SystemCoreClock=80000000
-#INIT status=0 cycles=5491 overhead=18
-diag: tec=0 rec=0 ep=0 bo=0 lec=7
-#ISR len,enter_min,enter_med,enter_max,ready_min,ready_med,ready_max,isrbody_min,isrbody_med,isrbody_max,total_min,total_med,total_max,errors
-8,55,55,55,970,970,970,1064,1064,1064,1198,1198,1198,0
-64,55,55,55,3098,3098,3098,3192,3192,3192,3326,3326,3326,0
-diag: tec=0 rec=0 ep=0 bo=0 lec=0
-#END
